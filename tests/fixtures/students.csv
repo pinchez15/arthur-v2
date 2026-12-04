@@ -1,0 +1,7 @@
+id,name,major,score,fee,enrolled,city_state
+1,  Ada Lovelace ,math,91,"$1,200.50",03/09/2024,"Boston, MA"
+2,alan turing,Computer Science,88,$950,15/09/2024,"Austin, TX"
+3,Grace Hopper,computer science,,$1100,01/10/2024,"Boston, MA"
+4,ada lovelace,Math,91,"$1,200.50",03/09/2024,"Boston, MA"
+5,Katherine Johnson,MATH,95,,20/09/2024,"Hampton, VA"
+6,  Ada Lovelace ,math,91,"$1,200.50",03/09/2024,"Boston, MA"

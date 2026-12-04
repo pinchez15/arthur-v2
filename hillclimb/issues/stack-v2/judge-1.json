@@ -1,0 +1,95 @@
+{
+  "score": 48,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 7,
+      "note": "Names the requested layers and stays within solo MVP scope (§4, §7, §11). Replacing Inngest solves neither worker placement nor wake-up."
+    },
+    {
+      "id": "C2",
+      "score": 3,
+      "note": "The installed engines fail the proposed version-equality gate, and a queued ingest has no specified way to wake its stopped worker."
+    },
+    {
+      "id": "C3",
+      "score": 5,
+      "note": "Signed-out local mode, pre-upload consent and metadata RLS are good starts. Storage authorization, deletion races and local network containment remain unresolved."
+    },
+    {
+      "id": "C4",
+      "score": 4,
+      "note": "Server originals are preserved, but the decision omits reversible step history and the revision references needed to reproduce story points and flag stale exports."
+    },
+    {
+      "id": "C5",
+      "score": 5,
+      "note": "Labeled scatter sampling, precomputed box plots and inspectable SQL are sound. The slice leaves aggregation labels, sampled versus full profiles and chart guidance unspecified."
+    },
+    {
+      "id": "C6",
+      "score": 4,
+      "note": "Worker-based local compute and bounded Arrow output are good choices. Browser quota recovery, per-project limits and bounded server scratch and paging remain open."
+    },
+    {
+      "id": "C7",
+      "score": 6,
+      "note": "One SQL compiler and one Arrow contract keep the design focused. The custom queue takes on wake-up, retry and recovery work that the studio default can cover."
+    },
+    {
+      "id": "C8",
+      "score": 4,
+      "note": "I reproduced the native DuckDB smoke query and the fixture counts. The proposed parity, ownership, offline, isolation and large-file checks have no passing results."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "The server isolation design leaves untrusted queries and files inside the worker’s privilege boundary.",
+      "evidence": "Query children share a container with the cache and permitted Storage egress. Ingest has no specified sandbox. The 1 GB DuckDB setting limits its buffer manager only, and the design supplies no independent per-job memory, CPU or scratch bounds. The parser also accepts multiple SELECTs, so the stated single-statement guarantee requires an explicit count check. [Candidate isolation design](/Users/natepinches/dev/arthur.v2/hillclimb/issues/stack-v2/candidate-1.md:27) · [DuckDB memory limits](https://duckdb.org/docs/stable/configuration/pragmas) · [DuckDB SQL serialization](https://duckdb.org/docs/current/data/json/sql_to_and_from_json)",
+      "prd_ref": "§7.3, §9 and rubric security"
+    },
+    {
+      "defect": "The selected builds already fail the candidate’s parity gate.",
+      "evidence": "Read-only version probes returned native v2.0.1 at 8d78114e90 and Wasm v1.5.4 at 08e34c447b. Pinning those packages keeps the mismatch in place. The compiler plan also leaves import settings, ordering and sampling semantics unspecified. [Package pins](/Users/natepinches/dev/arthur.v2/package.json:22) · [DuckDB nondeterminism](https://duckdb.org/docs/current/operations_manual/non-deterministic_behavior)",
+      "prd_ref": "§7.3, §7.5, §7.7, §7.8, §10, §11"
+    },
+    {
+      "defect": "Server ingest can stall after scale-to-zero, and job recovery has no safe publication rule.",
+      "evidence": "A Postgres row insert creates no incoming Fly Proxy request. The proposal names no wake-up path for the stopped poller. Heartbeats and retry counts also leave open how a late attempt is prevented from publishing after a retry, source change or deletion. The only stated quotas are per account. [Worker and queue decision](/Users/natepinches/dev/arthur.v2/hillclimb/issues/stack-v2/candidate-1.md:16) · [Fly autostart](https://fly.io/docs/launch/autostop-autostart/)",
+      "prd_ref": "§7.1, §7.2, §9"
+    },
+    {
+      "defect": "The ownership and deletion design stops at metadata RLS.",
+      "evidence": "The candidate names a private bucket, an owner-prefixed key and an HMAC claim. It leaves unspecified how upload completion and result retrieval authorize exact live object references, and how deletion revokes access while uploads and queries are in flight. Supabase project S3 keys bypass RLS. The proposed second-user check covers project and source metadata only. [Candidate storage and result paths](/Users/natepinches/dev/arthur.v2/hillclimb/issues/stack-v2/candidate-1.md:13) · [Supabase S3 authentication](https://supabase.com/docs/guides/storage/s3/authentication)",
+      "prd_ref": "§7.1, §7.2, §9 and rubric security"
+    },
+    {
+      "defect": "The local persistence design omits the required recovery path.",
+      "evidence": "The OPFS table and shell precache cover the happy path. The decision specifies no quota-failure behavior, relink or re-import when a source is missing, or commit boundary that preserves the previous project state if an import fails. Its offline check covers a successful reopen only. [Local persistence decision](/Users/natepinches/dev/arthur.v2/hillclimb/issues/stack-v2/candidate-1.md:20)",
+      "prd_ref": "§7.1, §7.2, §9, §11"
+    },
+    {
+      "defect": "The claim that the production adapters are written lacks repository evidence.",
+      "evidence": "The candidate describes the Clerk and Supabase adapters as written. The repo contains a sandbox spike and foundation files, while the adapter, migration, upload and worker work is still listed as pending. The native version probe and fixture verify only their stated inputs. [Candidate evidence](/Users/natepinches/dev/arthur.v2/hillclimb/issues/stack-v2/candidate-1.md:60) · [Build plan](/Users/natepinches/dev/arthur.v2/docs/BUILD-PLAN.md:29)",
+      "prd_ref": "§11 and rubric evidence requirement"
+    }
+  ],
+  "improvements": [
+    "Put file parsing and SQL execution in fresh, credential-free, networkless sandboxes. Give each job only its authorized inputs and enforce CPU, memory, scratch, output and deadline limits outside DuckDB. Test those controls independently of SQL validation.",
+    "Keep Inngest Connect or specify and test an explicit Fly wake-up path. Reserve per-project quota atomically, reconcile multipart state against Storage, and publish immutable results only while the job lease and source revision are current. Test deletion against in-flight uploads and jobs. Return bounded result pages, stream explicitly, or retrieve private artifacts directly because Vercel caps buffered responses below the candidate’s 16 MB result limit. [Inngest Connect](https://www.inngest.com/docs/durable-execution/deploying-functions/connect) · [Vercel limits](https://vercel.com/docs/functions/limitations)",
+    "Pin a common DuckDB core revision and define the shared query contract for imports, types, nulls, dates, stable row IDs, ordering and sampling. Run typed Arrow comparisons through the actual browser and server adapters. Link reversible steps, stories and chart exports to immutable source and worksheet revisions.",
+    "Define OPFS capacity checks, checkpoint and manifest commit order, relinking and backup. Bundle the approved Wasm assets for offline use, restore the bundle fallback, and verify traffic from the page and both worker types. Measure deep-page latency and the cost of building a sorted rank index separately.",
+    "Choose a Fly region and machine class and report cost per productive query-hour, including idle time, volumes and Storage egress. Supabase lists $0.0213 per GB-month above quota. Time the 1 GB ingest before using the candidate’s one-to-two-minute estimate for quotas. [Fly pricing](https://www.fly.io/docs/about/pricing/) · [Supabase storage pricing](https://supabase.com/docs/guides/storage/pricing) · [Supabase egress](https://supabase.com/docs/guides/platform/manage-your-usage/egress)"
+  ],
+  "rival_does_better": [
+    "Separates the trusted coordinator from the SQL and file parsers with a fresh networkless sandbox, explicit input mounts and operating-system resource limits.",
+    "Keeps Inngest and defines server-authoritative upload resume, expiring leases, atomic result publication and cleanup after deletion.",
+    "Specifies deterministic query semantics, reversible step history and versioned story and export references. Its verification gates also quantify browser responsiveness and test failure recovery.",
+    "Makes the always-on worker cost, low-utilization cost and Storage egress explicit. Its deployment and performance gates are still proposals."
+  ],
+  "verdict": "revise",
+  "summary": "Keep DuckDB on both paths and Arrow as the result format. Resolve the server isolation and job lifecycle before approving the architecture, and select native and Wasm builds that satisfy the parity gate. I reproduced the native smoke query and checked the fixture in memory: 1,000,000,023 bytes, 10 million rows, 100,000 nulls, 10 privacy canaries and a value sum of 495 million. That verifies the fixture, while hosted and browser behavior remain unverified. The session’s approval policy blocked CappaWork memory access.",
+  "computed_score": 48,
+  "model": "gpt-6.2-sol",
+  "seconds": 162
+}

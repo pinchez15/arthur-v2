@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["score", "criteria", "blocking_defects", "improvements", "rival_does_better", "verdict", "summary"],
+  "properties": {
+    "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "score", "note"],
+        "properties": {
+          "id": { "type": "string" },
+          "score": { "type": "integer", "minimum": 0, "maximum": 10 },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "blocking_defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["defect", "evidence", "prd_ref"],
+        "properties": {
+          "defect": { "type": "string" },
+          "evidence": { "type": "string" },
+          "prd_ref": { "type": "string" }
+        }
+      }
+    },
+    "improvements": { "type": "array", "items": { "type": "string" } },
+    "rival_does_better": { "type": "array", "items": { "type": "string" } },
+    "verdict": { "type": "string", "enum": ["accept", "revise", "reject"] },
+    "summary": { "type": "string" }
+  }
+}

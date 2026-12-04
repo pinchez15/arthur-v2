@@ -1,0 +1,78 @@
+{
+  "score": 67,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 9,
+      "note": "Names the required layers, preserves compatible studio defaults, cites the relevant PRD sections, and follows §11’s build order."
+    },
+    {
+      "id": "C2",
+      "score": 5,
+      "note": "Computing box-plot summaries in DuckDB fixes round 1’s statistical error, but the stated CSP conflicts with Vega’s default runtime and the grid’s complexity claim is unsupported."
+    },
+    {
+      "id": "C3",
+      "score": 6,
+      "note": "Disables Vega’s external editor and proposes self-hosted assets and worker CSP, but leaves the local-only SQL boundary unspecified and omits the test canary from the fixture."
+    },
+    {
+      "id": "C4",
+      "score": 7,
+      "note": "Commits source references after the OPFS write and tests source immutability, but leaves reversible preparation history and saved source, calculation, and filter references underspecified."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "Uses clear aggregation, sampling, and omitted-outlier labels, but needs consistent wording for exact and approximate distinct counts and a visible path to inspect SQL."
+    },
+    {
+      "id": "C6",
+      "score": 6,
+      "note": "Worker-side queries, transferable Arrow buffers, and a bounded grid cache are good choices, but deep paging and high-cardinality chart results still lack enforceable bounds."
+    },
+    {
+      "id": "C7",
+      "score": 8,
+      "note": "Drops server services and avoids two dependencies, though the slice could defer decisions about chart morphs and dashboard internals."
+    },
+    {
+      "id": "C8",
+      "score": 4,
+      "note": "The fixture arithmetic is independently reproducible, but the repository contains no browser benchmark, privacy trace, offline run, or UI smoke-test output."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "The proposed CSP breaks the chart runtime as configured.",
+      "evidence": "The embed call omits `ast: true`. Vega’s default expression evaluator uses the JavaScript `Function` constructor, which the proposed `script-src 'self' 'wasm-unsafe-eval'` blocks. Vega Embed also injects an inline stylesheet by default. The first-chart gate needs to run with the production CSP. [Vega expression interpreter](https://vega.github.io/vega/usage/interpreter/) · [Vega Embed source](https://github.com/vega/vega-embed/blob/main/src/embed.ts)",
+      "prd_ref": "§7.5, §9, §11"
+    },
+    {
+      "defect": "The local-only SQL boundary remains unspecified, and the proposed privacy check can pass without exercising its canary.",
+      "evidence": "DuckDB-Wasm documents a JavaScript implementation of HTTPFS functionality and confirms that explicit extension loading can fetch assets. Disabling autoload and omitting native HTTPFS does not establish the claimed fetch restriction for the SQL editor or imported project instructions. The checked-in generator fills `note` with `x`, and my read-only check found zero canaries across all 10 million generated rows. I found no browser traffic trace. [DuckDB-Wasm extension behavior](https://duckdb.org/docs/api/wasm/extensions) · [CSV generator](/Users/natepinches/dev/arthur.v2/bench/gen-csv.mjs:18)",
+      "prd_ref": "§1, §7.1, §7.3, §9 Security"
+    },
+    {
+      "defect": "The proposed grid strategy does not establish bounded deep jumps on the large CSV.",
+      "evidence": "A runtime `row_number()` over a raw CSV view does not supply an indexed seek by ordinal. An ordered window can process and buffer the sorted result before returning a 200-row page. The proposal supplies no persisted or indexed position strategy and no expected row IDs for a specified sort or filter. [DuckDB window functions](https://duckdb.org/docs/stable/sql/functions/window_functions)",
+      "prd_ref": "§7.2, §7.3, §11"
+    }
+  ],
+  "improvements": [
+    "Enable Vega’s CSP-compatible interpreter, bundle its styles, and render the saved bar chart under the deployed response headers. Assert the ten bar values and check for CSP violations.",
+    "Define and test the local-only SQL policy for generated queries, the SQL editor, and project imports. Load only approved bundled extensions. Add a same-width canary to the fixture, assert its presence before running the test, and capture exact requests from the page, dedicated worker, and service worker. [Playwright service-worker network events](https://playwright.dev/docs/service-workers#network-events-and-routing)",
+    "Benchmark sequential paging and arbitrary jumps separately. Use a stable tie-breaker and define exact test orders and expected row IDs for a named sort and filter. Measure any required index build or scan separately, and cap chart results by total rows and bytes as well as per-group outliers.",
+    "Define exact fixture checks and the default profile’s approximate fields separately. Run the production slice and retain timing, peak memory, quota recovery, and offline-reopen evidence. Keep mock UI results separate from evidence for the running app.",
+    "Version the source and preparation-step references saved with each worksheet and story point. Preserve calculated fields and resolved filters so reopen, relink, and export can reproduce the evidence."
+  ],
+  "rival_does_better": [
+    "The rival specifies archive size and excluded-source previews, validates archive bounds before committing an import, and chooses a streaming ZIP library with ZIP64 support for multi-file projects. [zip.js](https://github.com/gildas-lormeau/zip.js)",
+    "The rival explicitly reuses the worksheet definition and resolved filters across worksheets, dashboards, stories, and exports. It also distinguishes the fixture check it performed from the pending browser benchmark."
+  ],
+  "verdict": "revise",
+  "summary": "Keep the core stack. Round 2 addresses the box-plot defect at the design level and closes the specific Vega Editor path, but the proposed CSP blocks Vega’s default expression runtime and the SQL privacy and deep-grid guarantees remain open. I reproduced the fixture’s 1,000,000,023-byte output and expected sums in memory. Browser and UI results remain unverified. The session’s approval policy blocked access to CappaWork project memory.",
+  "computed_score": 67,
+  "model": "gpt-6.2-sol",
+  "seconds": 114
+}

@@ -1,0 +1,74 @@
+{
+  "score": 66,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 8,
+      "note": "The static SPA preserves the compatible studio defaults and follows §11’s build order. Offline coverage and some P0 chart semantics remain unresolved."
+    },
+    {
+      "id": "C2",
+      "score": 6,
+      "note": "DuckDB’s source confirms chunked File reads. The proposal assumes universal support for the EH bundle and leaves deep paging and distribution charts underspecified."
+    },
+    {
+      "id": "C3",
+      "score": 5,
+      "note": "Self-hosted assets and browser storage fit the PRD. The CSP and origin-only test leave same-origin transmission and Vega’s external editor unchecked."
+    },
+    {
+      "id": "C4",
+      "score": 7,
+      "note": "Read-only source access and a versioned step list support undo. The plan leaves the links from story points to source versions, calculations, and filters unspecified."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "The ggplot2 analogy, visible aggregations, and inspectable SQL help learners. Approximate statistics and capped chart results still need clear labels."
+    },
+    {
+      "id": "C6",
+      "score": 7,
+      "note": "Worker queries, transferable Arrow buffers, and bounded grid results are sound choices. The benchmark leaves worker memory, deep CSV scans, and quota failures untested."
+    },
+    {
+      "id": "C7",
+      "score": 7,
+      "note": "Vite and static hosting fit the scope. Comlink, Zustand, and TanStack Table need clearer justification, and the hosting row leaves the named choice open."
+    },
+    {
+      "id": "C8",
+      "score": 4,
+      "note": "The proposed checks are measurable, but the repo contains neither the cited CSV generator nor benchmark results. Package availability alone provides no build or browser evidence."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "The proposed privacy controls leave a default external sharing action and do not establish that data stays local.",
+      "evidence": "Vega Embed enables Open in Vega Editor by default and sends the chart spec, including any embedded values, to the external editor via postMessage. The candidate leaves that action enabled by default. Its proposed connect-src policy and non-self request check also permit same-origin transmission, and script-served workers need their own CSP response header. No transfer was observed in the repo. [Vega Embed options](https://github.com/vega/vega-embed#options) · [CSP in workers](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#csp_in_workers)",
+      "prd_ref": "§1, §7.1, §8, §9 Security"
+    },
+    {
+      "defect": "The aggregate-only chart contract lacks a correct P0 box-plot path.",
+      "evidence": "The candidate specifies that Vega-Lite receives only aggregated rows and lists Vega-Lite’s box-plot mark. That mark computes quartiles and whiskers from its input, so feeding it group summaries can change the distribution shown. The proposal supplies no path for computing those statistics from source observations in DuckDB and rendering the precomputed result. [Vega-Lite box plots](https://vega.github.io/vega-lite/docs/boxplot.html)",
+      "prd_ref": "§7.5, §8, §11"
+    }
+  ],
+  "improvements": [
+    "Disable Vega’s external editor and remote resource loading by default. Restrict SQL to local data and approved operations, then check page and worker traffic against an exact static-asset allowlist and scan request URLs and bodies for a fixture marker.",
+    "Use a deterministic 1 GB fixture with expected profile values and one labeled bar chart. Set pass thresholds for preview and profile time, interaction latency, and peak renderer memory. Verify the returned row IDs on deep jumps, including after sorting or filtering.",
+    "Define bounded row-level scatter, SQL-computed box-plot statistics, and explicit labels for sampling, approximations, and mark limits. DuckDB’s SUMMARIZE returns approximate distinct counts. [DuckDB SUMMARIZE](https://duckdb.org/docs/current/guides/meta/summarize)",
+    "Feature-detect the DuckDB bundle with an MVP fallback. Assert that the production precache includes the selected workers, Wasm, and every required extension, including Parquet when dynamically loaded. Test offline after closing all app tabs. [DuckDB bundle selection](https://duckdb.org/docs/api/wasm/instantiation) · [Vite PWA precache limits](https://vite-pwa-org.netlify.app/guide/faq#missing-assets-from-sw-precache-manifest)",
+    "Specify when the IndexedDB manifest commits an OPFS source reference. Exercise quota failure and missing-source relinking, and preserve source versions and resolved filters in saved worksheet and story references."
+  ],
+  "rival_does_better": [
+    "Defines a byte-exact fixture with expected null counts and bar values, adds a saved chart to the slice, and sets wall-clock targets. I independently checked the fixture arithmetic. The full-size browser run remains pending.",
+    "Checks the production precache manifest and requires reopening the installed app after all tabs close. It also proposes an asset allowlist and fixture marker for inspecting requests.",
+    "Specifies when source references are committed, tests quota failure and relinking, and sets both row and byte limits on cached grid results."
+  ],
+  "verdict": "revise",
+  "summary": "Keep React and Vite, DuckDB-Wasm, Vega-Lite, and IndexedDB plus OPFS. Revise the privacy controls and box-plot contract, then make the proposed slice reproducible. The repo confirms that browser and build verification are pending, so this review assesses a stack decision. The session’s approval policy blocked CappaWork memory access.",
+  "computed_score": 66,
+  "model": "gpt-6.2-sol",
+  "seconds": 129
+}
