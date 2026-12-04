@@ -1,0 +1,92 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { NativeEngine } from "@/lib/engine/native";
+import { runSandboxed } from "./sandbox";
+
+let jobDir: string;
+let outside: string;
+let srcFile: string;
+
+beforeAll(async () => {
+  jobDir = mkdtempSync(path.join(os.tmpdir(), "arthur-job-"));
+  outside = mkdtempSync(path.join(os.tmpdir(), "arthur-secret-"));
+  writeFileSync(path.join(outside, "sentinel.csv"), "secret\nTOP_SECRET_SENTINEL\n");
+  srcFile = path.join(jobDir, "source.duckdb");
+  const db = await NativeEngine.open(srcFile);
+  await db.run("CREATE TABLE src AS SELECT range AS __rid, range % 10 AS cat, range AS v FROM range(100000)");
+  db.close();
+  process.env.ARTHUR_TEST_SECRET = "do-not-leak";
+});
+afterAll(() => {
+  rmSync(jobDir, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
+});
+
+const run = (sql: string, extra: Partial<Parameters<typeof runSandboxed>[0]> = {}) =>
+  runSandboxed({ jobDir, attach: { s1: srcFile }, prelude: ["CREATE VIEW input AS SELECT * FROM s1.src"], sql, untrusted: true, ...extra });
+
+describe("sandboxed query execution", () => {
+  it("runs an allowed query against the attached, read-only source", async () => {
+    const r = await run("SELECT cat, count(*) AS n FROM input GROUP BY cat ORDER BY cat");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.rows.length).toBe(10);
+      expect(r.rows[0]).toEqual([0, 10000]);
+      expect(r.diagnostics.envKeys).toBe(0);
+    }
+  });
+
+  it.each([
+    [`SELECT * FROM read_csv('${"/tmp/x"}')`, "refused"],
+    ["SELECT 1; SELECT 2", "refused"],
+    ["COPY (SELECT 1) TO 'leak.csv'", "refused"],
+    ["ATTACH 'other.duckdb'", "refused"],
+    ["INSTALL httpfs", "refused"],
+    ["SET enable_external_access = true", "refused"],
+    ["DELETE FROM s1.src", "refused"],
+  ])("refuses %s", async (sql, kind) => {
+    const r = await run(sql);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.kind).toBe(kind);
+    expect(existsSync(path.join(jobDir, "leak.csv"))).toBe(false);
+  });
+
+  it("engine lockdown blocks file access even when the shape check is bypassed (trusted path)", async () => {
+    // Independent layer: even "trusted" SQL cannot read outside after lockdown.
+    const r = await run(`SELECT * FROM read_csv('${path.join(outside, "sentinel.csv")}')`, { untrusted: false });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/disabled|Permission/i);
+  });
+
+  it("the attached source is read-only", async () => {
+    const r = await run("SELECT 1", { untrusted: false, prelude: ["CREATE VIEW input AS SELECT * FROM s1.src", "INSERT INTO s1.src VALUES (1, 1, 1)"] });
+    expect(r.ok).toBe(false);
+  });
+
+  it("refuses attachments outside the job directory", () => {
+    expect(() => runSandboxed({ jobDir, attach: { s2: path.join(outside, "x.duckdb") }, prelude: [], sql: "SELECT 1", untrusted: true })).toThrow(/inside the job directory/);
+  });
+
+  it("kills a CPU bomb at the deadline", async () => {
+    const t0 = Date.now();
+    const r = await run("SELECT count(*) FROM input a, input b, input c WHERE a.v + b.v + c.v > 0", { limits: { deadlineMs: 1500 } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.kind).toBe("timeout");
+    expect(Date.now() - t0).toBeLessThan(5000);
+  });
+
+  it("caps rows and output size", async () => {
+    const r = await run("SELECT * FROM input", { limits: { maxRows: 50 } });
+    expect(r.ok && r.rows.length === 50 && r.truncated).toBe(true);
+    const big = await run("SELECT repeat('x', 10000) AS s FROM input", { limits: { maxOutputBytes: 100_000 } });
+    expect(big.ok).toBe(false);
+    if (!big.ok) expect(big.kind).toBe("too_large");
+  });
+
+  it("a memory bomb fails inside the memory limit instead of taking the host down", async () => {
+    const r = await run("SELECT list(repeat('x', 1000)) FROM range(5000000)", { limits: { memoryMb: 128, deadlineMs: 20000 } });
+    expect(r.ok).toBe(false);
+  });
+});
