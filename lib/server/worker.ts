@@ -1,27 +1,31 @@
-// Server-mode data plane (decision D9): a trusted coordinator stages files from storage into a
-// per-job directory and runs parsing and SQL in a credential-free sandbox (server/worker/sandbox).
-// Ingest runs as the service role (it updates rows on the user's behalf after RLS-checked requests
-// queued it); queries run as the user.
-import { mkdirSync, mkdtempSync, existsSync, linkSync, copyFileSync, renameSync, rmSync, readdirSync, statSync } from "node:fs";
+// Server-mode data plane (decision D31). Parsing and SQL run in the analysis engine
+// (lib/server/engine.ts) inside the request's own function, reading stored files through
+// short-lived single-object links. Ingest runs as the service role (it updates rows on the user's
+// behalf after RLS-checked requests queued it); queries run as the user.
+import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { ImportOptions, type Dataset, type Project, type Source } from "@/lib/model/schema";
 import type { QueryResult } from "@/lib/engine/result";
-import { extensionFor, importSql } from "@/lib/engine/ingest";
+import { extensionFor, importSelect } from "@/lib/engine/ingest";
 import { ident } from "@/lib/query/sql";
-import { DEFAULT_LIMITS, runSandboxed } from "@/server/worker/sandbox";
+import { DEFAULT_LIMITS, runEngineJob } from "./engine";
 import { asService, asUser } from "./db";
 import { limits } from "./config";
 import { keys, storage } from "./storage";
 import { ApiError } from "./service";
 
 const WORK = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_WORK_DIR ?? path.join(os.tmpdir(), "arthur-work"));
-const CACHE = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_CACHE_DIR ?? ".data/cache");
-const EXT_DIR = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_DUCKDB_EXT ?? ".data/duckdb-ext");
 const LEASE_MS = 10 * 60_000;
-/** Longest an ingest may run. A purge waits this long plus a lease before it settles. */
-export const INGEST_DEADLINE_MS = 30 * 60_000;
+const envNum = (k: string, d: number) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
+/**
+ * Longest an ingest may run: under the function's own time limit on Vercel (ARTHUR_INGEST_DEADLINE_MS).
+ * A purge waits this long plus a lease before it settles.
+ */
+export const INGEST_DEADLINE_MS = envNum("ARTHUR_INGEST_DEADLINE_MS", 30 * 60_000);
+/** Engine memory and scratch per job, sized to the function (Vercel /tmp and memory). */
+const ENGINE = () => ({ memoryMb: envNum("ARTHUR_ENGINE_MEMORY_MB", 1024), tempMb: envNum("ARTHUR_ENGINE_TEMP_MB", 1024), threads: envNum("ARTHUR_ENGINE_THREADS", 2) });
 const workerId = `w_${process.pid}_${randomBytes(3).toString("hex")}`;
 
 // ---------------------------------------------------------------- ingest
@@ -70,30 +74,28 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     if (!u) throw new Error("The upload record is missing.");
     assertOwnedKey(u.object_key, job.owner, job.project_id);
     const options = ImportOptions.parse(u.options);
-    const original = path.join(dir, `original.${options.format}`);
-    await storage().download(u.object_key, original);
+    // Read in place: a link to this one object (or its path on filesystem storage), no local copy.
+    const original = await storage().readUrl(u.object_key, INGEST_DEADLINE_MS / 1000 + 300);
 
     const table = `src_${job.payload.sourceId.replace(/^src_/, "")}`;
     const ext = extensionFor(options.format);
-    const r = await runSandboxed({
-      jobDir: dir,
+    const r = await runEngineJob({
       mode: "ingest",
-      database: path.join(dir, "source.duckdb"),
-      extensionDir: EXT_DIR(),
-      load: ext ? [ext] : [],
-      attach: {},
-      prelude: [],
-      sql: importSql(table, original, options),
+      workDir: dir,
+      inputs: [original],
+      load: ext && ext !== "parquet" && ext !== "json" ? [ext] : [],
+      sql: importSelect(original, options),
       untrusted: false,
-      limits: { deadlineMs: INGEST_DEADLINE_MS, memoryMb: 2048, threads: 2 },
+      limits: { ...ENGINE(), deadlineMs: INGEST_DEADLINE_MS },
       signal: lost.signal,
     });
     if (lost.signal.aborted) throw new LeaseLost();
-    if (!r.ok) throw new Error(r.kind === "timeout" ? "Reading the file took too long." : `Arthur couldn't read this file: ${r.reason}`);
+    if (!r.ok) throw new Error(r.kind === "timeout" ? "Reading the file took too long." : r.kind === "too_large" ? r.reason : `Arthur couldn't read this file: ${r.reason}`);
 
     // The processed copy counts against the quota (D24): check its real size before storing it.
     // Usage without this source's own reservation, plus what it will really hold.
-    const derivedSize = statSync(path.join(dir, "source.duckdb")).size;
+    const derivedFile = path.join(dir, "derived.parquet");
+    const derivedSize = statSync(derivedFile).size;
     // Reserve it atomically: the account row is locked, this source's reservation is set to the
     // real size, and the total is checked in the same transaction. Concurrent imports queue on
     // the lock and each sees the others' reservations.
@@ -110,7 +112,7 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     });
     if (!fits) throw new Error(`The processed copy of this file (${Math.round(derivedSize / 1e6)} MB) doesn't fit in your remaining space. Delete a server project and upload it again.`);
     const derived = keys.derived(job.owner, job.project_id, job.payload.sourceId, `${job.id}-a${job.attempt}`);
-    await storage().upload(derived, path.join(dir, "source.duckdb"));
+    await storage().upload(derived, derivedFile);
     uploaded = derived;
 
     const source: Source = {
@@ -214,7 +216,6 @@ export async function runPurges(opts: { settleMs?: number; everyMs?: number } = 
       if (pending.length !== p.multiparts.length) await asService((tx) => tx`UPDATE public.purges SET multiparts = ${tx.json(pending as never)} WHERE id = ${p.id}`);
       // Then ask storage itself: an upload whose id never reached Arthur's records is found by prefix.
       await storage().abortUploadsUnder(p.prefix);
-      evictCache(p.source_ids);
       await storage().removePrefix(p.prefix);
       if (pending.length) throw new Error(`${pending.length} multipart upload(s) not yet aborted`);
       if (p.settled) await asService((tx) => tx`UPDATE public.purges SET done_at = now(), error = NULL WHERE id = ${p.id}`);
@@ -223,33 +224,6 @@ export async function runPurges(opts: { settleMs?: number; everyMs?: number } = 
     }
   }
   return due.length;
-}
-
-/** Remove this worker's cached copies of the given sources. */
-function evictCache(sourceIds: string[]) {
-  if (!sourceIds.length || !existsSync(CACHE())) return;
-  for (const f of readdirSync(CACHE())) if (sourceIds.some((id) => f.startsWith(`${id}-`))) rmSync(path.join(CACHE(), f), { force: true });
-}
-
-/**
- * Every worker's cache: drop copies whose source no longer exists (deleted on another worker's
- * watch) or that nobody has read for `maxIdleMs`.
- */
-export async function evictStaleCache(maxIdleMs = 7 * 86_400_000): Promise<number> {
-  if (!existsSync(CACHE())) return 0;
-  const files = readdirSync(CACHE()).filter((f) => f.endsWith(".duckdb"));
-  if (!files.length) return 0;
-  const ids = [...new Set(files.map((f) => f.slice(0, f.indexOf("-"))))];
-  const live = new Set((await asService((tx) => tx<{ id: string }[]>`SELECT id FROM public.sources WHERE id = ANY(${ids}) AND status = 'ready'`)).map((r) => r.id));
-  let n = 0;
-  for (const f of files) {
-    const file = path.join(CACHE(), f);
-    if (!live.has(f.slice(0, f.indexOf("-"))) || Date.now() - statSync(file).atimeMs > maxIdleMs) {
-      rmSync(file, { force: true });
-      n++;
-    }
-  }
-  return n;
 }
 
 // ---------------------------------------------------------------- lifecycle
@@ -296,45 +270,24 @@ export function assertOwnedKey(key: string, owner: string, projectId: string) {
   if (!key.startsWith(prefix) || key.includes("..") || key.includes("//")) throw new ApiError(403, "A stored file reference doesn't belong to this project.");
 }
 
-/** Local copy of a derived source file, fetched once per revision. */
-async function cachedDerived(sourceId: string, derivedKey: string, signal?: AbortSignal): Promise<string> {
-  const file = path.join(ensure(CACHE()), `${sourceId}-${derivedKey.split("/").at(-2)}.duckdb`);
-  if (existsSync(file)) return file;
-  const tmp = `${file}.${randomBytes(4).toString("hex")}.part`;
-  try {
-    await storage().download(derivedKey, tmp, signal);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
-  }
-  renameSync(tmp, file);
-  return file;
-}
-
 /** Test barriers: run at fixed points so races can be reproduced exactly. Never set in production. */
 export const testHooks: { afterSandbox?: () => Promise<void> } = {};
 
-/** Queries running on this worker, overall and per user (admission control; each holds a sandbox). */
+/** Queries running in this function instance, overall and per user (admission control). */
 const running = { total: 0, byUser: new Map<string, number>() };
 export const QUERY_SLOTS = { total: Math.max(2, os.cpus().length), perUser: 2 };
 
-/** Hard-links (or copies) each ready source's derived file into the job dir and names its table. */
-async function stage(uid: string, projectId: string, sources: { id: string; derived_key: string; table_name: string }[], dir: string, signal?: AbortSignal) {
-  const attach: Record<string, string> = {};
+/** A view per ready source over its stored Parquet file, and the exact inputs the engine may read. */
+async function sourceViews(uid: string, projectId: string, sources: { id: string; derived_key: string; table_name: string }[], seconds: number) {
+  const inputs: string[] = [];
   const prelude: string[] = [];
-  for (const [i, s] of sources.entries()) {
+  for (const s of sources) {
     assertOwnedKey(s.derived_key, uid, projectId);
-    const local = await cachedDerived(s.id, s.derived_key, signal);
-    const inJob = path.join(dir, `s${i}.duckdb`);
-    try {
-      linkSync(local, inJob);
-    } catch {
-      copyFileSync(local, inJob);
-    }
-    attach[`s${i}`] = inJob;
-    prelude.push(`CREATE VIEW ${ident(s.table_name)} AS SELECT * FROM s${i}.${ident(s.table_name)}`);
+    const at = await storage().readUrl(s.derived_key, seconds);
+    inputs.push(at);
+    prelude.push(`CREATE VIEW ${ident(s.table_name)} AS SELECT * FROM read_parquet('${at.replaceAll("'", "''")}')`);
   }
-  return { attach, prelude };
+  return { inputs, prelude };
 }
 
 /** Writes a query's full result as CSV or Parquet in the sandbox and returns a short-lived download link (PRD §7.8). */
@@ -374,17 +327,20 @@ export async function runProjectQuery(uid: string, projectId: string, sql: strin
         SELECT id, derived_key, table_name FROM public.sources WHERE project_id = ${projectId} AND status = 'ready' AND derived_key IS NOT NULL ORDER BY id`;
     });
 
-    // The deadline covers staging: a slow download is cancelled when the time is up.
-    const timeUp = AbortSignal.timeout(deadline);
-    const { attach, prelude } = await stage(uid, projectId, sources, dir, timeUp).catch((e: unknown) => {
-      if (timeUp.aborted) throw new ApiError(504, `The query took longer than ${Math.round(deadline / 1000)} seconds and was stopped.`);
-      throw e;
-    });
-    // Staging counts against the same deadline as the query itself.
+    const { inputs, prelude } = await sourceViews(uid, projectId, sources, deadline / 1000 + 120);
     const left = deadline - (Date.now() - t0);
     if (left <= 1000) throw new ApiError(504, `The query took longer than ${Math.round(deadline / 1000)} seconds and was stopped.`);
-    // Every statement from the browser is untrusted, compiled or not (decision D9).
-    const r = await runSandboxed({ jobDir: dir, attach, prelude, sql, untrusted: true, limits: { deadlineMs: left }, ...(exportAs ? { mode: "export" as const, exportFormat: exportAs.format } : {}) });
+    // Every statement from the browser is untrusted, compiled or not (D1).
+    const r = await runEngineJob({
+      mode: exportAs ? "export" : "query",
+      exportFormat: exportAs?.format,
+      workDir: dir,
+      inputs,
+      prelude,
+      sql,
+      untrusted: true,
+      limits: { ...ENGINE(), deadlineMs: left },
+    });
     await testHooks.afterSandbox?.();
     // The project may have been deleted while this ran: return nothing from a deleted project.
     const [still] = await asUser(uid, (tx) => tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`);

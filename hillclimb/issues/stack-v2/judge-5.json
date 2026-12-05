@@ -1,0 +1,97 @@
+{
+  "score": 58,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 7,
+      "note": "D30 names the pilot host, orchestration, and costs. Per-project quotas and a working hosted import path remain required by §7.2, §9, and §11."
+    },
+    {
+      "id": "C2",
+      "score": 4,
+      "note": "Full-content file identity and the original unsafe-integer case are fixed. Completion races, Linux startup, and cross-engine result differences remain."
+    },
+    {
+      "id": "C3",
+      "score": 7,
+      "note": "The local offline flow and server consent UI have concrete coverage. Export access can outlive deletion, and hosted two-account isolation remains unverified."
+    },
+    {
+      "id": "C4",
+      "score": 5,
+      "note": "Newly captured story points retain chart values, and preparation history remains intact. Legacy points can change after relink, and export can rerun the worksheet query."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "The guided workflow offers reasoned chart suggestions, visible aggregation and caveats, and inspectable SQL."
+    },
+    {
+      "id": "C6",
+      "score": 4,
+      "note": "The browser benchmark supports the 1 GB target on one setup. Server staging, cache, scratch, and retained artifacts lack enforceable aggregate bounds."
+    },
+    {
+      "id": "C7",
+      "score": 7,
+      "note": "The shared DuckDB compiler and single pilot worker keep the scope focused. Replacing Inngest leaves the app responsible for job recovery and cleanup."
+    },
+    {
+      "id": "C8",
+      "score": 5,
+      "note": "The benchmark, test sources, and read-only probes provide evidence. The Linux test uses a stand-in, and hosted isolation, ownership, and interrupted uploads above 1 GiB remain unverified."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "The checked-in Linux wrapper cannot start with its default job paths.",
+      "evidence": "Startup creates its probe under `/tmp`. Bubblewrap binds the job at that absolute path, then mounts a new `/tmp` over it before entering the working directory. The wrapper also switches to `arthur-sandbox` while job directories are created owner-only, and the default `.data/duckdb-ext` directory required for XLSX is outside the mounts. The passing boundary test substitutes a Node preload for the Linux wrapper. [Startup](/Users/natepinches/dev/arthur.v2/server/worker/run.ts:19) · [Wrapper](/Users/natepinches/dev/arthur.v2/server/worker/sandbox-wrapper.sh:20) · [Ingest](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:19) · [Test](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.test.ts:134) · [Bubblewrap mount setup](https://raw.githubusercontent.com/containers/bubblewrap/v0.8.0/bubblewrap.c#L1095) · [Linux temporary directory permissions](https://man7.org/linux/man-pages/man3/mkdtemp.3.html)",
+      "prd_ref": "§7.2, §7.3, §9, §11 and rubric security"
+    },
+    {
+      "defect": "Server quotas and deadlines still fail to bound total resource use.",
+      "evidence": "`storage_used()` counts source rows only, so later exports ignore earlier live exports and concurrent exports can pass the same quota check. There is no per-project quota. Queries stage every ready source, the cache has no byte ceiling, ingest downloads and publication uploads lack cancellation, and a one-second directory scan can only react after scratch exceeds its limit. [Usage ledger](/Users/natepinches/dev/arthur.v2/db/migrations/0008_reserve_derived.sql:4) · [Ingest transfer](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:73) · [Query staging](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:373) · [Export admission](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:398) · [Scratch monitor](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.ts:92)",
+      "prd_ref": "§7.2, §9 and rubric security"
+    },
+    {
+      "defect": "Deletion still races export publication, and exhausted ingest retries can strand originals.",
+      "evidence": "After storing the export, the worker checks for a live project and then issues a Storage URL in a separate operation. A delete can land between those operations. If synchronous object removal fails, the service suppresses the error and the URL can remain usable until cleanup or expiry. Separately, the exhausted-lease reaper marks the source `error` without queuing a purge, which drops its original from usage while leaving the object in storage. [Export publication](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:401) · [Project deletion](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:75) · [Lease reaper](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:264)",
+      "prd_ref": "§7.1, §7.2, §7.8, §9"
+    },
+    {
+      "defect": "Upload completion recovers one crash window but is still unsafe to retry.",
+      "evidence": "The added test covers a committed object with no database job. Once the database commit succeeds, a lost response makes a retry fail in `openUpload` because the upload is already completed. Callers that both pass `openUpload` can also reach the unconditional status update and insert distinct jobs. [Completion](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:195) · [Recovery test](/Users/natepinches/dev/arthur.v2/lib/server/flow.test.ts:288)",
+      "prd_ref": "§7.2, §9, §11 and the issue’s resumable upload requirement"
+    },
+    {
+      "defect": "Story and image export reproducibility still depends on live data in supported cases.",
+      "evidence": "Legacy points and failed captures fall back to querying live sources. Image export can also execute a fresh query after both caches miss, and an in-flight query can pin a result before the hook checks whether it will display it. The export test calls the helper twice and never checks the worksheet’s displayed values against a PNG or SVG. [Story fallback](/Users/natepinches/dev/arthur.v2/components/workspace/story-view.tsx:113) · [Capture failure](/Users/natepinches/dev/arthur.v2/lib/client/story-capture.ts:24) · [Result pinning](/Users/natepinches/dev/arthur.v2/lib/client/use-query.ts:37) · [Export lookup](/Users/natepinches/dev/arthur.v2/lib/client/use-query.ts:87) · [Test](/Users/natepinches/dev/arthur.v2/lib/client/snapshot.test.ts:6)",
+      "prd_ref": "§7.7, §7.8, §10, §11"
+    },
+    {
+      "defect": "The same query still returns different values on the two compute paths.",
+      "evidence": "In read-only in-memory runs against both adapters, the original integer sum returned `\"9007199254740993\"` on both paths. `TIME '12:23:34.123456'` returned `\"12:23:34.123456\"` on native and `44614123456` on Wasm. The same `DECIMAL(38,15)` value returned `7.380042281390898e+21` on native and `7.380042281390897e+21` on Wasm. [Arrow conversion](/Users/natepinches/dev/arthur.v2/lib/engine/arrow.ts:43) · [Native conversion](/Users/natepinches/dev/arthur.v2/lib/engine/result.ts:34)",
+      "prd_ref": "§7.3, §7.5, §10, §11 and the issue’s compute parity requirement"
+    }
+  ],
+  "improvements": [
+    "Build a pinned Linux worker image with a fixed sandbox mount path, explicit UID permissions, read-only inputs and extensions, hard scratch quotas, and cgroup-wide termination. Exercise the actual image with positive CSV and XLSX imports and independent isolation and limit checks.",
+    "Use one transactional ledger for project and account storage reservations, including live exports and failed attempts until cleanup succeeds. Bound cache and staged bytes, and carry one cancellable deadline through all transfers and sandbox execution.",
+    "Give each upload a durable completion state and one stable ingest job ID. Verify the completed object before committing its reference, and test concurrent completion, lost responses, expiry, and deletion with deterministic barriers.",
+    "Publish export references transactionally and serve downloads through an ownership check that can revoke access on deletion. Queue purges for exhausted ingest retries. Use the project's stored retention policy on the consent screen.",
+    "Persist the result actually displayed on the worksheet for story capture and chart export. Give older points an explicit recovery state, and verify PNG and SVG values and stale status after relink, cache eviction, and concurrent changes.",
+    "Use one wire representation for TIME and exact decimals. Add the reproduced mismatches to parity fixtures and run them through the deployed worker as well as the browser.",
+    "Record hosted two-account isolation results and an interrupted upload above 1 GiB, including the final content check. Consolidate the current stack and deployment choices into one decision record."
+  ],
+  "rival_does_better": [
+    "Specifies a fresh gVisor sandbox with exact read-only inputs, bounded scratch, and tests against the deployed image.",
+    "Defines per-project quotas, cancellation across staging and execution, and transactional publication tied to the lease and project deletion state.",
+    "Makes the displayed chart result the input to export and requires typed cross-engine checks for decimals, ordering, and other edge cases.",
+    "Maps a named technology to every requested layer and separates fixed pilot cost from utilization and egress assumptions."
+  ],
+  "verdict": "revise",
+  "summary": "Round 5 fixes full-content resume identity, the original unsafe-integer case, durable expiry records, and persistence for successfully captured story results. D30 also resolves the main architecture contradiction. The hosted slice still has launch blockers in sandbox startup, resource bounds, deletion, upload retries, and reproducibility. I inspected commit `f6dbb41` and ran read-only digest and parity probes. I did not rerun the reported full suites or exercise hosted services. The CappaWork brain tools were unavailable under the session approval policy.",
+  "computed_score": 58,
+  "model": "gpt-6.2-sol",
+  "seconds": 198
+}

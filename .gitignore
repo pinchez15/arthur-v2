@@ -11,3 +11,7 @@ next-env.d.ts
 test-results/
 playwright-report/
 public/duckdb/
+.clerk/
+.vercel/
+supabase/.temp/
+vendor/

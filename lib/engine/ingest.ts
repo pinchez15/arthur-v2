@@ -35,7 +35,12 @@ export function readerSql(path: string, o: ImportOptions, opts: { sampleOnly?: b
 }
 
 export function importSql(table: string, path: string, o: ImportOptions, opts: { temp?: boolean } = {}): string {
-  return `CREATE OR REPLACE ${opts.temp ? "TEMP " : ""}TABLE ${ident(table)} AS SELECT (row_number() OVER () - 1)::BIGINT AS ${ident(RID)}, * FROM ${readerSql(path, o)}`;
+  return `CREATE OR REPLACE ${opts.temp ? "TEMP " : ""}TABLE ${ident(table)} AS ${importSelect(path, o)}`;
+}
+
+/** The rows an import produces, with a stable row id. The server writes this straight to Parquet. */
+export function importSelect(path: string, o: ImportOptions): string {
+  return `SELECT (row_number() OVER () - 1)::BIGINT AS ${ident(RID)}, * FROM ${readerSql(path, o)}`;
 }
 
 export function previewSql(path: string, o: ImportOptions, limit = 100): string {

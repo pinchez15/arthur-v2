@@ -36,14 +36,19 @@ for (const platform of ["wasm_eh", "wasm_mvp"]) {
 }
 writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify({ version: VERSION, sha256: manifest }, null, 2));
 
-// Native extensions for the server sandbox (no network inside it).
-const extDir = path.join(ROOT, ".data/duckdb-ext");
-if (!existsSync(path.join(extDir, VERSION))) {
+// Native extensions for the server engine (D31), installed at build time for this platform and
+// shipped with the functions (next.config.ts traces vendor/duckdb-ext), so jobs never download.
+const extDir = path.join(ROOT, "vendor/duckdb-ext");
+const NATIVE = ["excel", "httpfs"];
+{
   const { DuckDBInstance } = await import("@duckdb/node-api");
   const db = await DuckDBInstance.create(":memory:", { extension_directory: extDir });
   const c = await db.connect();
-  for (const e of EXTS) await c.run(`INSTALL ${e}`);
-  console.log(`installed native extensions into ${path.relative(ROOT, extDir)}`);
+  const have = new Set((await c.runAndReadAll("SELECT extension_name FROM duckdb_extensions() WHERE installed")).getRows().map((r) => r[0]));
+  for (const e of NATIVE) if (!have.has(e)) {
+    await c.run(`INSTALL ${e}`);
+    console.log(`installed native ${e} into ${path.relative(ROOT, extDir)}`);
+  }
 }
 
 // A valid empty database for new local projects. DuckDB-Wasm only binds an OPFS file that is

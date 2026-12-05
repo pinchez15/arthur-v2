@@ -7,14 +7,13 @@ import path from "node:path";
 const root = mkdtempSync(path.join(os.tmpdir(), "arthur-flow-"));
 process.env.DATABASE_URL ??= "postgres://postgres@localhost:54329/arthur_test";
 process.env.ARTHUR_FS_STORAGE = path.join(root, "storage");
-process.env.ARTHUR_CACHE_DIR = path.join(root, "cache");
 process.env.ARTHUR_WORK_DIR = path.join(root, "work");
 process.env.ARTHUR_PART_SIZE = String(5 * 1024 * 1024);
 process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
 
 const { emptyProject } = await import("@/lib/model/schema");
 const svc = await import("./service");
-const { runIngest, runProjectQuery, runPurges, runLifecycle, evictStaleCache } = await import("./worker");
+const { runIngest, runProjectQuery, runPurges, runLifecycle } = await import("./worker");
 const { fsStorage, keys } = await import("./storage");
 const { destinationLabel, limits } = await import("./config");
 const { asService, closeDb } = await import("./db");
@@ -60,7 +59,7 @@ describe("server mode flow", () => {
     await expect(svc.startUpload(A, pid, { fileName: "big.csv", size: big, name: "big", options, consent: consent(big, "big.csv") })).rejects.toMatchObject({ status: 413 });
   });
 
-  it("uploads, ingests in the sandbox and queries in the sandbox", async () => {
+  it("uploads, ingests to Parquet and queries it in the engine", async () => {
     const plan = await svc.startUpload(A, pid, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
     expect(plan.partsTotal).toBe(1);
     // Another user can't get a grant for this upload.
@@ -91,40 +90,6 @@ describe("server mode flow", () => {
     await expect(runProjectQuery(B, pid, `SELECT count(*) FROM ${src.table}`)).rejects.toMatchObject({ status: 404 });
     await expect(runProjectQuery(A, pid, "SELECT * FROM read_csv('/etc/passwd')")).rejects.toMatchObject({ status: 400 });
   });
-
-  it("runs the query on the worker process when ARTHUR_WORKER_URL is set", async () => {
-    const { spawn } = await import("node:child_process");
-    const port = 18000 + Math.floor(Math.random() * 1000);
-    const token = "test-token-" + Math.random().toString(36).slice(2);
-    const child = spawn(process.execPath, ["--import", "./scripts/ts-register.mjs", "server/worker/run.ts", "--no-poll"], {
-      env: { ...process.env, PORT: String(port), ARTHUR_WORKER_TOKEN: token },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    try {
-      await new Promise<void>((ok, fail) => {
-        const t = setTimeout(() => fail(new Error("worker did not start")), 20_000);
-        child.stdout!.on("data", (d: Buffer) => /listening/.test(String(d)) && (clearTimeout(t), ok()));
-        child.on("exit", (c) => fail(new Error(`worker exited ${c}`)));
-      });
-      process.env.ARTHUR_WORKER_URL = `http://127.0.0.1:${port}`;
-      process.env.ARTHUR_WORKER_TOKEN = token;
-      const { queryProject } = await import("./query");
-      const { project } = await svc.getProject(A, pid);
-      const table = project.sources[0]!.table;
-      const r = await queryProject(A, pid, `SELECT count(*) AS n FROM ${table}`);
-      expect(r.rows[0]![0]).toBe(300);
-      // The worker still enforces ownership and the sandbox.
-      await expect(queryProject(B, pid, `SELECT count(*) FROM ${table}`)).rejects.toMatchObject({ status: 404 });
-      await expect(queryProject(A, pid, "SELECT * FROM read_csv('/etc/passwd')")).rejects.toMatchObject({ status: 400 });
-      // A caller without the token gets nothing.
-      const bad = await fetch(`http://127.0.0.1:${port}/query`, { method: "POST", body: "{}" });
-      expect(bad.status).toBe(404);
-    } finally {
-      delete process.env.ARTHUR_WORKER_URL;
-      delete process.env.ARTHUR_WORKER_TOKEN;
-      child.kill();
-    }
-  }, 60_000);
 
   it("resumes a pending upload of the same file, with the stored parts reported", async () => {
     const start = (fileKey: string) => svc.startUpload(A, pid, { fileName: "again.csv", size: csv.length, name: "again", options, consent: consent(csv.length, "again.csv"), fileKey });
@@ -211,7 +176,8 @@ describe("server mode flow", () => {
   });
 
   /** A server project with one ingested source, for user `who`. */
-  async function ingested(who: string, name: string) {
+  async function ingested(who: string, name: string, body: Buffer = csv) {
+    const csv = body;
     const p = emptyProject(name, "server");
     await svc.createProject(who, p);
     const plan = await svc.startUpload(who, p.id, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
@@ -248,7 +214,7 @@ describe("server mode flow", () => {
     expect(all.filter((r) => r.status === "rejected" && (r.reason as { status: number }).status === 429).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("exports a server table as CSV and Parquet through the sandbox, behind an expiring link", async () => {
+  it("exports a server table as CSV and Parquet through the engine, behind an expiring link", async () => {
     const { exportProjectQuery } = await import("./worker");
     const { verifyDownloadToken } = await import("./storage");
     const { pid: q, table } = await ingested(A, "Export");
@@ -324,16 +290,18 @@ describe("server mode flow", () => {
       await tx`DELETE FROM public.projects WHERE owner = ${C}`;
       await tx`DELETE FROM public.accounts WHERE owner = ${C}`;
     });
-    // The start reservation (2 × size) fits; the real derived database (a DuckDB file is far larger than this small CSV) doesn't.
-    process.env.ARTHUR_QUOTA_BYTES = String(csv.length * 2);
+    // The start reservation (2 × size) fits; the real Parquet copy (its metadata alone is far larger
+    // than this tiny CSV) doesn't.
+    const tiny = Buffer.from("a\n1\n");
+    process.env.ARTHUR_QUOTA_BYTES = String(tiny.length * 2);
     try {
-      const r = await ingested(C, "Too big once processed");
+      const r = await ingested(C, "Too big once processed", tiny);
       const job = await svc.getJob(C, r.jobId);
       expect(job.status).toBe("failed");
       expect(job.error).toMatch(/doesn.t fit/);
       const { readdirSync } = await import("node:fs");
       const stored = readdirSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", keys.project(C, r.pid)), { recursive: true }).map(String);
-      expect(stored.filter((f) => f.endsWith("source.duckdb"))).toEqual([]);
+      expect(stored.filter((f) => f.endsWith("derived.parquet"))).toEqual([]);
     } finally {
       process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
       await asService((tx) => tx`DELETE FROM public.projects WHERE owner = ${C}`);
@@ -360,13 +328,13 @@ describe("server mode flow", () => {
     const prefix = keys.project(W, p3.id);
     const file = path.join(root, "late.bin");
     (await import("node:fs")).writeFileSync(file, "x");
-    await store.upload(`${prefix}src_x/late/source.duckdb`, file);
+    await store.upload(`${prefix}src_x/late/derived.parquet`, file);
     await svc.deleteProject(W, p3.id);
     const [row] = await asService((tx) => tx<{ prefix: string; done_at: Date | null }[]>`SELECT prefix, done_at FROM public.purges WHERE project_id = ${p3.id}`);
     // The SQL trigger and the TypeScript key builder agree, even for an owner id with odd characters.
     expect(row).toMatchObject({ prefix, done_at: null });
     // A late ingest attempt uploads after the delete; the next sweep removes it and settles the purge.
-    await store.upload(`${prefix}src_x/late/source.duckdb`, file);
+    await store.upload(`${prefix}src_x/late/derived.parquet`, file);
     expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(true);
     await runPurges({ settleMs: 0, everyMs: 0 });
     expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(false);
@@ -402,15 +370,6 @@ describe("server mode flow", () => {
     // The expired upload's folder (with its multipart, aborted until confirmed), then the whole project.
     expect(purges.map((p) => p.prefix)).toEqual([`${keys.project(A, p4.id)}${plan.sourceId}/`, keys.project(A, p4.id)]);
     expect(purges[0]!.multiparts).toHaveLength(1);
-  });
-
-  it("evicts cached copies of sources that no longer exist", async () => {
-    const { mkdirSync, writeFileSync } = await import("node:fs");
-    mkdirSync(process.env.ARTHUR_CACHE_DIR!, { recursive: true });
-    const stale = path.join(process.env.ARTHUR_CACHE_DIR!, "src_gone-x.duckdb");
-    writeFileSync(stale, "x");
-    expect(await evictStaleCache()).toBeGreaterThanOrEqual(1);
-    expect(existsSync(stale)).toBe(false);
   });
 
   it("deletes the project, its rows and its stored files", async () => {

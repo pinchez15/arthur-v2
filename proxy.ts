@@ -10,5 +10,7 @@ export default async function proxy(req: NextRequest, ev: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/sign-in/:path*", "/projects"],
+  // Not on app pages: a visitor who never signs in is never redirected through Clerk (PRD §7.1).
+  // Signed-in users keep their session fresh with Clerk's browser client (components/clerk-session).
+  matcher: ["/api/:path*", "/sign-in/:path*", "/sign-out"],
 };

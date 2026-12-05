@@ -32,6 +32,12 @@ export interface Storage {
    * (not from Arthur's records), so an upload whose id was never recorded is still cleaned up.
    */
   abortUploadsUnder(prefix: string): Promise<number>;
+  /**
+   * Something the analysis engine can read directly, for `seconds`: a local path (filesystem
+   * storage) or a signed link to this one object that answers HEAD and ranged GET (Supabase).
+   * It carries no credential beyond that object.
+   */
+  readUrl(key: string, seconds: number): Promise<string>;
   /** Whether an object exists (a completed multipart upload, for example). */
   exists(key: string): Promise<boolean>;
   /** A short-lived link that downloads `key` as `fileName`. */
@@ -72,7 +78,7 @@ export function storage(): Storage {
 export const keys = {
   original: (owner: string, projectId: string, sourceId: string, revision: number) => `u/${safe(owner)}/${safe(projectId)}/${safe(sourceId)}/r${revision}/original`,
   /** One folder per ingest attempt, so an attempt that loses its lease can remove exactly its own file. */
-  derived: (owner: string, projectId: string, sourceId: string, attempt: string) => `u/${safe(owner)}/${safe(projectId)}/${safe(sourceId)}/${safe(attempt)}/source.duckdb`,
+  derived: (owner: string, projectId: string, sourceId: string, attempt: string) => `u/${safe(owner)}/${safe(projectId)}/${safe(sourceId)}/${safe(attempt)}/derived.parquet`,
   project: (owner: string, projectId: string) => `u/${safe(owner)}/${safe(projectId)}/`,
 };
 const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
@@ -127,6 +133,10 @@ export function fsStorage(root: string): Storage & { writePart(multipartId: stri
     },
     async exists(key) {
       return existsSync(obj(key));
+    },
+    async readUrl(key) {
+      if (!existsSync(obj(key))) throw new Error("Stored file not found");
+      return obj(key);
     },
     async grantPart(_key, mid, part, origin, size) {
       return { url: `${origin}/api/dev-storage?t=${encodeURIComponent(signPartToken(mid, part, Date.now() + 15 * 60_000, size))}` };
@@ -200,6 +210,8 @@ interface S3Config {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
+  /** Supabase Storage's S3 session-token mode: access key = project ref, secret = anon key, token = service JWT. */
+  sessionToken?: string;
 }
 
 const sha256hex = (d: string | Buffer) => createHash("sha256").update(d).digest("hex");
@@ -212,7 +224,7 @@ function signingKey(secret: string, date: string, region: string) {
 }
 
 /** SigV4 query-string presign (UNSIGNED-PAYLOAD). Exported for the AWS reference-vector test. */
-export function presign(o: { method: string; url: URL; accessKeyId: string; secretAccessKey: string; region: string; expires: number; now: Date; headers?: Record<string, string> }): string {
+export function presign(o: { method: string; url: URL; accessKeyId: string; secretAccessKey: string; region: string; expires: number; now: Date; headers?: Record<string, string>; sessionToken?: string }): string {
   const amzDate = o.now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const date = amzDate.slice(0, 8);
   const scope = `${date}/${o.region}/s3/aws4_request`;
@@ -221,6 +233,7 @@ export function presign(o: { method: string; url: URL; accessKeyId: string; secr
   q.set("X-Amz-Credential", `${o.accessKeyId}/${scope}`);
   q.set("X-Amz-Date", amzDate);
   q.set("X-Amz-Expires", String(o.expires));
+  if (o.sessionToken) q.set("X-Amz-Security-Token", o.sessionToken);
   const hs = Object.entries({ ...Object.fromEntries(Object.entries(o.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v.trim()])), host: o.url.host }).sort(([a], [b]) => (a < b ? -1 : 1));
   const signedHeaders = hs.map(([k]) => k).join(";");
   q.set("X-Amz-SignedHeaders", signedHeaders);
@@ -238,9 +251,10 @@ function s3Storage(): Storage {
     bucket: process.env.S3_BUCKET ?? "arthur",
     accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "",
     secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "",
+    sessionToken: process.env.S3_SESSION_TOKEN || undefined,
   };
   const url = (key: string, query = "") => new URL(`${c.endpoint}/${c.bucket}/${key}${query}`);
-  const signed = (method: string, u: URL, expires = 900) => presign({ method, url: u, accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, region: c.region, expires, now: new Date() });
+  const signed = (method: string, u: URL, expires = 900) => presign({ method, url: u, accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, sessionToken: c.sessionToken, region: c.region, expires, now: new Date() });
   const call = async (method: string, u: URL, body?: BodyInit, headers?: Record<string, string>) => {
     const res = await fetch(signed(method, u), { method, body, headers, duplex: body ? "half" : undefined } as RequestInit);
     if (!res.ok) throw new Error(`Storage ${method} failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
@@ -264,6 +278,20 @@ function s3Storage(): Storage {
       }
       return n;
     },
+    async readUrl(key, seconds) {
+      // Supabase's object signing: a token for this object only, valid for GET and HEAD with ranges.
+      const base = process.env.SUPABASE_URL?.replace(/\/$/, "");
+      const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!base || !service) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed to read stored files");
+      const res = await fetch(`${base}/storage/v1/object/sign/${c.bucket}/${encPath(key).replace(/^\//, "")}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${service}`, apikey: service, "content-type": "application/json" },
+        body: JSON.stringify({ expiresIn: Math.max(60, Math.round(seconds)) }),
+      });
+      if (!res.ok) throw new Error(`Storage sign failed (${res.status})`);
+      const { signedURL } = (await res.json()) as { signedURL: string };
+      return `${base}/storage/v1${signedURL}`;
+    },
     async exists(key) {
       const res = await fetch(signed("HEAD", url(key)), { method: "HEAD" });
       if (res.status === 404) return false;
@@ -278,7 +306,7 @@ function s3Storage(): Storage {
     },
     async grantPart(key, mid, part, _origin, size) {
       // content-length is a signed header, so S3 refuses a part of any other length.
-      return { url: presign({ method: "PUT", url: url(key, `?partNumber=${part}&uploadId=${enc(mid)}`), accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, region: c.region, expires: 900, now: new Date(), headers: { "content-length": String(size) } }) };
+      return { url: presign({ method: "PUT", url: url(key, `?partNumber=${part}&uploadId=${enc(mid)}`), accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, sessionToken: c.sessionToken, region: c.region, expires: 900, now: new Date(), headers: { "content-length": String(size) } }) };
     },
     async listParts(key, mid) {
       // S3 returns at most 1,000 parts a page: follow NextPartNumberMarker until the list ends.

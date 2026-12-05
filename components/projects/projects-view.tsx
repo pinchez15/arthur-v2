@@ -126,7 +126,12 @@ export function ProjectsView() {
           <Wordmark />
           <div className="flex items-center gap-2">
             {session.user ? (
-              <span className="text-body-sm text-body">{session.user.name}</span>
+              <>
+                <span className="text-body-sm text-body">{session.user.name}</span>
+                <Button variant="ghost" size="sm" onClick={() => void session.signOut()}>
+                  Sign out
+                </Button>
+              </>
             ) : session.serverEnabled ? (
               <Button variant="ghost" size="sm" onClick={() => session.signIn()}>
                 Sign in for server projects

@@ -4,6 +4,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   turbopack: { root: import.meta.dirname },
   serverExternalPackages: ["@duckdb/node-api", "postgres"],
+  // The server engine loads vendored extensions from disk (D31); ship them with the API functions.
+  outputFileTracingIncludes: { "/api/**/*": ["./vendor/duckdb-ext/**/*"] },
   async headers() {
     return [
       {

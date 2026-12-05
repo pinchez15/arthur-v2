@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import type { Project } from "@/lib/model/schema";
 import type { ProjectSummary } from "@/lib/store/local";
+import { setAccount } from "./account";
 
 interface SessionState {
   loaded: boolean;
@@ -27,7 +28,7 @@ async function json<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-const useSessionStore = create<SessionState>((set, get) => ({
+export const useSessionStore = create<SessionState>((set, get) => ({
   loaded: false,
   user: null,
   serverEnabled: false,
@@ -36,6 +37,7 @@ const useSessionStore = create<SessionState>((set, get) => ({
     try {
       const s = await json<{ user: SessionState["user"]; serverEnabled: boolean; authProvider: SessionState["authProvider"] }>(await fetch("/api/session", { cache: "no-store" }));
       set({ ...s, loaded: true });
+      if (s.authProvider === "clerk" && s.user) setAccount(true);
     } catch {
       set({ loaded: true, user: null, serverEnabled: false });
     }
@@ -45,6 +47,10 @@ const useSessionStore = create<SessionState>((set, get) => ({
     location.href = get().authProvider === "clerk" ? `/sign-in?redirect_url=${next}` : `/dev/sign-in?next=${next}`;
   },
   async signOut() {
+    if (get().authProvider === "clerk") {
+      location.href = "/sign-out";
+      return;
+    }
     await fetch("/api/session", { method: "DELETE" });
     set({ user: null });
   },
