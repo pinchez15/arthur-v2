@@ -1,7 +1,7 @@
 // Shared steps for the server-mode end-to-end tests.
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 const envFile = path.resolve(import.meta.dirname, "../.env.e2e.local");
 const fromFile = (() => {
@@ -24,9 +24,19 @@ export async function signIn(page: Page) {
   // A new device may be asked for an email code; +clerk_test addresses accept 424242.
   const code = page.getByRole("textbox", { name: /verification code/i });
   await Promise.race([page.waitForURL((u: URL) => u.pathname === "/projects", { timeout: 30_000 }), code.waitFor({ timeout: 30_000 })]);
-  if (await code.isVisible()) {
+  // Clerk sometimes asks before it has sent the code; resend and enter it again until it takes.
+  for (let attempt = 0; attempt < 4 && (await code.isVisible()); attempt++) {
+    if (attempt > 0) {
+      const resend = page.getByRole("button", { name: /Resend/ });
+      await resend.waitFor({ timeout: 5000 }).catch(() => {});
+      await expect(resend).toBeEnabled({ timeout: 65_000 }).catch(() => {});
+      await resend.click().catch(() => {});
+      await page.waitForTimeout(1500);
+    }
+    await code.fill("");
     await code.click();
     await page.keyboard.type("424242");
+    await page.waitForURL((u: URL) => u.pathname === "/projects", { timeout: 10_000 }).catch(() => {});
   }
   await page.waitForURL((u: URL) => u.pathname === "/projects", { timeout: 30_000 });
 }

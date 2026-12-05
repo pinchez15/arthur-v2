@@ -6,7 +6,6 @@
 const VERSION = "arthur-v3";
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
-const ENGINE = ["/duckdb/duckdb-eh.wasm", "/duckdb/duckdb-browser-eh.worker.js", "/duckdb/empty.duckdb", "/duckdb/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -14,10 +13,6 @@ self.addEventListener("install", (event) => {
       .open(PAGES)
       // "/p/_shell" renders the workspace for any id; the page reads the id from the address bar.
       .then((c) => Promise.allSettled(["/", "/projects", "/p/_shell"].map((u) => c.add(new Request(u, { cache: "reload" })))))
-      // The local engine is cached before this worker activates, so a project opened once reopens
-      // offline even if the connection drops right after the first visit.
-      .then(() => caches.open(ASSETS))
-      .then((c) => Promise.allSettled(ENGINE.map((u) => c.add(new Request(u, { cache: "reload" })))))
       .then(() => self.skipWaiting()),
   );
 });

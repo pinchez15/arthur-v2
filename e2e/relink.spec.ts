@@ -9,6 +9,8 @@ test("relink refuses a mismatched file, then reconnects the original", async ({ 
   await page.goto("/projects");
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
+  // The sample is imported once its dataset is listed (the description also says "344 penguins").
+  await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500); // let the manifest save settle
@@ -60,6 +62,8 @@ test("a crash between importing a relinked file and saving the project keeps the
   await page.goto("/projects");
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
+  // The sample is imported once its dataset is listed (the description also says "344 penguins").
+  await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500);
@@ -88,6 +92,8 @@ test("relinking a different file with the same columns asks first", async ({ pag
   await page.goto("/projects");
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
+  // The sample is imported once its dataset is listed (the description also says "344 penguins").
+  await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500);

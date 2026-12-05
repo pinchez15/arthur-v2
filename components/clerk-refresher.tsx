@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { ClerkProvider, useAuth } from "@clerk/nextjs";
 import { useSessionStore } from "@/lib/client/session";
 import { setAccount } from "@/lib/client/account";
+import { clerkLocalization } from "@/lib/client/clerk-localization";
 
 function Watch() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
@@ -21,7 +22,7 @@ function Watch() {
 
 export function ClerkRefresher() {
   return (
-    <ClerkProvider>
+    <ClerkProvider localization={clerkLocalization}>
       <Watch />
     </ClerkProvider>
   );

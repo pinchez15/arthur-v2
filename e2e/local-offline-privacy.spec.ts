@@ -13,9 +13,13 @@ test("local project: no data leaves the browser, and it reopens offline", async 
 
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
-  await expect(page.getByText("344", { exact: false }).first()).toBeVisible({ timeout: 60_000 });
+  // The sample is imported once its dataset is listed (the description also says "344 penguins").
+  await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
   const projectUrl = page.url();
   await page.waitForTimeout(1500); // let the manifest save settle
+  // The engine is cached as the page loads it (a 36 MB file); offline reopening needs it stored.
+  await page.waitForFunction(async () => !!(await (await caches.open("arthur-v3-assets")).match("/duckdb/duckdb-eh.wasm")), null, { timeout: 60_000, polling: 500 });
 
   // Privacy: nothing went to another origin, and nothing was sent with a body large enough to carry data.
   const foreign = requests.filter((r) => !r.url.startsWith(origin) && !r.url.startsWith("data:") && !r.url.startsWith("blob:"));

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ClerkProvider, SignIn } from "@clerk/nextjs";
 import { Wordmark } from "@/components/brand/wordmark";
+import { clerkLocalization } from "@/lib/client/clerk-localization";
 
 export const dynamic = "force-dynamic";
 
@@ -8,13 +9,7 @@ export const dynamic = "force-dynamic";
 export default function SignInPage() {
   if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) notFound();
   return (
-    <ClerkProvider
-      // Name the product in Clerk's headings (its development app is called "My Application").
-      localization={{
-        signIn: { start: { title: "Sign in to Arthur", subtitle: "Welcome back. Sign in to open your server projects." } },
-        signUp: { start: { title: "Create your Arthur account", subtitle: "Only needed for server projects." } },
-      }}
-    >
+    <ClerkProvider localization={clerkLocalization}>
       <main className="grid min-h-dvh place-items-center bg-canvas-soft px-6 py-16">
         <div className="grid justify-items-center gap-8">
           <Wordmark />
