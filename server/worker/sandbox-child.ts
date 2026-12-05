@@ -1,7 +1,10 @@
 // Runs ONE untrusted query and exits. Spawned by sandbox.ts with an empty environment,
 // cwd = the job directory, and (on Linux) inside gVisor + cgroups. Reads a JSON job from stdin,
 // writes a JSON result to stdout. Never has storage or database credentials.
-import { DuckDBInstance } from "@duckdb/node-api";
+import { DuckDBInstance, DuckDBTimestampTZValue } from "@duckdb/node-api";
+
+// Print TIMESTAMPTZ in UTC, as the browser does, whatever the host zone (stack-v2 parity).
+DuckDBTimestampTZValue.timezoneOffsetInMinutes = 0;
 import { checkSerialized, precheck, serializeProbe } from "../../lib/query/guard.ts";
 import { normalizeValue } from "../../lib/engine/result.ts";
 import { toColumnType } from "../../lib/query/types.ts";
@@ -42,6 +45,7 @@ async function main() {
     ...(job.extensionDir ? { extension_directory: job.extensionDir } : {}),
   });
   const conn = await db.connect();
+  await conn.run("SET TimeZone = 'UTC'"); // TIMESTAMPTZ prints as in the browser, whatever the host zone
   for (const e of job.load) {
     if (!/^[a-z_]{1,20}$/.test(e)) throw new Error("bad extension");
     await conn.run(`LOAD ${e}`);

@@ -14,20 +14,21 @@ process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
 
 const { emptyProject } = await import("@/lib/model/schema");
 const svc = await import("./service");
-const { runIngest, runProjectQuery } = await import("./worker");
-const { fsStorage } = await import("./storage");
+const { runIngest, runProjectQuery, runPurges } = await import("./worker");
+const { fsStorage, keys } = await import("./storage");
 const { destinationLabel, limits } = await import("./config");
 const { asService, closeDb } = await import("./db");
 
 const A = "user_flow_a";
 const B = "user_flow_b";
+const W = "user_flow.w|eird";
 const csv = Buffer.from(["major,score", ...Array.from({ length: 300 }, (_, i) => `${["Math", "Bio", "Econ"][i % 3]},${50 + (i % 50)}`)].join("\n"));
 let pid = "";
 
 beforeAll(async () => {
   await asService(async (tx) => {
-    await tx`DELETE FROM public.projects WHERE owner IN (${A}, ${B})`;
-    await tx`DELETE FROM public.accounts WHERE owner IN (${A}, ${B})`;
+    await tx`DELETE FROM public.projects WHERE owner IN (${A}, ${B}, ${W})`;
+    await tx`DELETE FROM public.accounts WHERE owner IN (${A}, ${B}, ${W})`;
   });
   pid = emptyProject("Server flow", "server").id;
 });
@@ -91,6 +92,40 @@ describe("server mode flow", () => {
     await expect(runProjectQuery(A, pid, "SELECT * FROM read_csv('/etc/passwd')")).rejects.toMatchObject({ status: 400 });
   });
 
+  it("runs the query on the worker process when ARTHUR_WORKER_URL is set", async () => {
+    const { spawn } = await import("node:child_process");
+    const port = 18000 + Math.floor(Math.random() * 1000);
+    const token = "test-token-" + Math.random().toString(36).slice(2);
+    const child = spawn(process.execPath, ["--import", "./scripts/ts-register.mjs", "server/worker/run.ts", "--no-poll"], {
+      env: { ...process.env, PORT: String(port), ARTHUR_WORKER_TOKEN: token },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    try {
+      await new Promise<void>((ok, fail) => {
+        const t = setTimeout(() => fail(new Error("worker did not start")), 20_000);
+        child.stdout!.on("data", (d: Buffer) => /listening/.test(String(d)) && (clearTimeout(t), ok()));
+        child.on("exit", (c) => fail(new Error(`worker exited ${c}`)));
+      });
+      process.env.ARTHUR_WORKER_URL = `http://127.0.0.1:${port}`;
+      process.env.ARTHUR_WORKER_TOKEN = token;
+      const { queryProject } = await import("./query");
+      const { project } = await svc.getProject(A, pid);
+      const table = project.sources[0]!.table;
+      const r = await queryProject(A, pid, `SELECT count(*) AS n FROM ${table}`);
+      expect(r.rows[0]![0]).toBe(300);
+      // The worker still enforces ownership and the sandbox.
+      await expect(queryProject(B, pid, `SELECT count(*) FROM ${table}`)).rejects.toMatchObject({ status: 404 });
+      await expect(queryProject(A, pid, "SELECT * FROM read_csv('/etc/passwd')")).rejects.toMatchObject({ status: 400 });
+      // A caller without the token gets nothing.
+      const bad = await fetch(`http://127.0.0.1:${port}/query`, { method: "POST", body: "{}" });
+      expect(bad.status).toBe(404);
+    } finally {
+      delete process.env.ARTHUR_WORKER_URL;
+      delete process.env.ARTHUR_WORKER_TOKEN;
+      child.kill();
+    }
+  }, 60_000);
+
   it("rejects a stale save and keeps server-owned sources", async () => {
     const { project, version } = await svc.getProject(A, pid);
     const renamed = { ...project, name: "Renamed", sources: [] };
@@ -113,6 +148,27 @@ describe("server mode flow", () => {
     await expect(runIngest(jobId)).resolves.toBeTypeOf("boolean");
     await expect(svc.getProject(A, p2.id)).rejects.toMatchObject({ status: 404 });
     expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", "u", A, p2.id))).toBe(false);
+  });
+
+  it("a delete queues a durable purge that also sweeps files written after it", async () => {
+    const p3 = emptyProject("Purge me", "server");
+    await svc.createProject(W, p3);
+    const store = fsStorage(process.env.ARTHUR_FS_STORAGE!);
+    const prefix = keys.project(W, p3.id);
+    const file = path.join(root, "late.bin");
+    (await import("node:fs")).writeFileSync(file, "x");
+    await store.upload(`${prefix}src_x/late/source.duckdb`, file);
+    await svc.deleteProject(W, p3.id);
+    const [row] = await asService((tx) => tx<{ prefix: string; done_at: Date | null }[]>`SELECT prefix, done_at FROM public.purges WHERE project_id = ${p3.id}`);
+    // The SQL trigger and the TypeScript key builder agree, even for an owner id with odd characters.
+    expect(row).toMatchObject({ prefix, done_at: null });
+    // A late ingest attempt uploads after the delete; the next sweep removes it and settles the purge.
+    await store.upload(`${prefix}src_x/late/source.duckdb`, file);
+    expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(true);
+    await runPurges({ settleMs: 0, everyMs: 0 });
+    expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(false);
+    const [after] = await asService((tx) => tx<{ done_at: Date | null }[]>`SELECT done_at FROM public.purges WHERE project_id = ${p3.id}`);
+    expect(after!.done_at).not.toBeNull();
   });
 
   it("deletes the project, its rows and its stored files", async () => {

@@ -1,5 +1,8 @@
 // Native DuckDB adapter (server worker and tests). Never imported by client code.
-import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import { DuckDBInstance, type DuckDBConnection, DuckDBTimestampTZValue } from "@duckdb/node-api";
+
+// Print TIMESTAMPTZ in UTC, as the browser does, whatever the host zone (stack-v2 parity).
+DuckDBTimestampTZValue.timezoneOffsetInMinutes = 0;
 import type { Column } from "@/lib/model/schema";
 import { toColumnType } from "@/lib/query/types";
 import { normalizeValue, type QueryResult } from "./result";
@@ -13,6 +16,8 @@ export class NativeEngine {
   static async open(path = ":memory:"): Promise<NativeEngine> {
     const instance = await DuckDBInstance.create(path);
     const conn = await instance.connect();
+    await conn.run("SET TimeZone = 'UTC'"); // same TIMESTAMPTZ text as the browser
+
     return new NativeEngine(instance, conn);
   }
 

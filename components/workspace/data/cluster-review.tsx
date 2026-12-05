@@ -25,7 +25,7 @@ export function ClusterReview({ datasetId, columns, initialColumn, onChange }: {
   const state = (key: string, to: string) => picked[key] ?? { on: false, to };
 
   useEffect(() => {
-    const chosen = clusters.filter((c) => state(c.key, c.to).on).map((c) => ({ values: c.values, to: state(c.key, c.to).to }));
+    const chosen = clusters.filter((c) => state(c.key, c.to).on).map((c) => ({ values: c.values, to: state(c.key, c.to).to, rows: c.total }));
     onChange(column && chosen.length ? { op: "cluster_merge", column, method, clusters: chosen } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(picked), q.data, column, method]);

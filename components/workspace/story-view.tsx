@@ -113,14 +113,15 @@ function PointChart({ w }: { w: Worksheet }) {
         <div className="min-w-0">
           <p className="text-caption font-medium">{chart.query?.labels.title ?? w.name}</p>
           {methodLine(chart.query?.labels, chart.values) && <p className="font-mono text-caption text-body">{methodLine(chart.query?.labels, chart.values)}</p>}
+          {chart.truncated && <p className="text-caption text-warning-deep">Shows the first 5,000 marks, as on the sheet. Filter the sheet to show all of them.</p>}
         </div>
         <span className="flex items-center gap-3">
           {chart.query && chart.values && chart.values.length > 0 && (
-            <Button variant="link" size="sm" className="h-6 px-0 text-caption" onClick={() => setNumbers(true)}>
+            <Button variant="link" size="sm" className="h-6 px-0 text-caption max-sm:h-11 pointer-coarse:h-11" onClick={() => setNumbers(true)}>
               Numbers
             </Button>
           )}
-          <Button variant="link" size="sm" className="h-6 px-0 text-caption" onClick={() => setView({ kind: "sheet", worksheetId: w.id })}>
+          <Button variant="link" size="sm" className="h-6 px-0 text-caption max-sm:h-11 pointer-coarse:h-11" onClick={() => setView({ kind: "sheet", worksheetId: w.id })}>
             Open sheet <ExternalLink className="size-3" />
           </Button>
         </span>

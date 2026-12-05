@@ -218,6 +218,7 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
                               <span className="rounded-xs bg-canvas px-1 text-ink shadow-hairline">
                                 <ValueText value={c.to} />
                               </span>
+                              {c.rows != null && <span className="tabular text-body">· {formatCount(c.rows)} row{c.rows === 1 ? "" : "s"}</span>}
                             </li>
                           ))}
                         </ul>
@@ -243,8 +244,9 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
       </aside>
 
       <section className="min-w-0 flex-1 overflow-y-auto bg-canvas-soft">
+        <AnimatePresence mode="wait" initial={false}>
         {!op ? (
-          <div className="mx-auto max-w-[880px] p-6">
+          <motion.div key="list" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.14 }} className="mx-auto max-w-[880px] p-6">
             <h2 className="text-display-sm">Add a step</h2>
             <p className="mt-1 text-body-sm text-body">Each step is previewed before it&rsquo;s applied, and you can undo it at any time.</p>
             <div className="mt-6 grid gap-6">
@@ -262,11 +264,11 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
         ) : (
-          <div className="grid min-h-full lg:grid-cols-[minmax(300px,380px)_1fr]">
+          <motion.div key="form" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }} transition={{ duration: 0.14 }} className="grid min-h-full lg:grid-cols-[minmax(300px,380px)_1fr]">
             <div className="border-r border-hairline bg-canvas p-5">
-              <button onClick={() => (setOp(null), setDraft(null))} className="inline-flex items-center gap-1 text-caption text-body hover:text-ink">
+              <button type="button" onClick={() => (setOp(null), setDraft(null))} className="-mx-1 inline-flex min-h-6 items-center gap-1 rounded-xs px-1 text-caption text-body hover:bg-canvas-soft-2 hover:text-ink pointer-coarse:min-h-11">
                 <ArrowLeft className="size-3.5" /> All steps
               </button>
               <h2 className="mt-3 text-display-sm">{OP_LABEL[op]}</h2>
@@ -281,8 +283,9 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
               </div>
             </div>
             <PreviewPanel draft={draft} preview={preview} onApply={apply} />
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </section>
     </div>
   );

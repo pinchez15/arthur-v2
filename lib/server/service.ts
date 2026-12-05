@@ -71,8 +71,9 @@ function mergeSources(server: Source[], client: Source[]): Source[] {
 export async function deleteProject(uid: string, projectId: string): Promise<void> {
   const [row] = await asUser(uid, (tx) => tx<{ owner: string }[]>`DELETE FROM public.projects WHERE id = ${projectId} RETURNING owner`);
   if (!row) throw new ApiError(404, "Project not found.");
-  // Rows are gone; remove the stored files and give the space back.
-  await storage().removePrefix(keys.project(row.owner, projectId));
+  // Rows are gone, and the delete trigger queued a durable purge of the files (D18). Remove them
+  // now too, so the space comes back at once; if this fails, the worker's sweep finishes the job.
+  await storage().removePrefix(keys.project(row.owner, projectId)).catch(() => {});
   await asUser(uid, (tx) => tx`UPDATE public.accounts SET bytes_reserved = (SELECT coalesce(sum(size), 0) FROM public.sources WHERE status <> 'deleted')`);
 }
 

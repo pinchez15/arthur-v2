@@ -146,7 +146,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
               return (
                 <Tooltip key={c}>
                   <TooltipTrigger asChild>
-                    <button role="radio" aria-checked={w.chart === c} tabIndex={radioTabIndex(w.chart === c)} aria-label={CHART_LABEL[c]} onClick={() => setChart(c)} className={cn("relative inline-flex size-7 items-center justify-center rounded-xs transition-colors", w.chart === c ? "text-ink" : "text-body hover:text-ink")}>
+                    <button role="radio" aria-checked={w.chart === c} tabIndex={radioTabIndex(w.chart === c)} aria-label={CHART_LABEL[c]} onClick={() => setChart(c)} className={cn("relative inline-flex size-7 items-center justify-center rounded-xs transition-colors max-sm:size-11 pointer-coarse:size-11", w.chart === c ? "text-ink" : "text-body hover:text-ink")}>
                       {w.chart === c && <motion.span layoutId="chart-pick" className="absolute inset-0 rounded-xs bg-canvas shadow-2" transition={{ duration: 0.15 }} />}
                       <Icon className="relative size-3.5" />
                     </button>
@@ -260,7 +260,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
                   <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline px-5 py-2 font-mono text-caption text-body">
                     {chart.values && <span>{markCount(chart.values)}</span>}
                     {w.filters.length > 0 && <span>{w.filters.length} filter{w.filters.length === 1 ? "" : "s"} on</span>}
-                    {chart.truncated && <span className="text-warning-deep">First 5,000 shown</span>}
+                    {chart.truncated && <span className="text-warning-deep">First 5,000 marks shown; filter to see the rest</span>}
                     {unmatched.length > 0 && w.chart === "map" && <span className="text-warning-deep">Not on the map: {unmatched.slice(0, 5).join(", ")}{unmatched.length > 5 ? ` +${unmatched.length - 5}` : ""}</span>}
                     {chart.ms != null && chart.ms > 0 && <span className="ml-auto">{chart.ms} ms · {project.mode === "local" ? "in this browser" : "on the server"}</span>}
                     {chart.values && chart.values.length > 0 && (

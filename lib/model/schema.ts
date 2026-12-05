@@ -106,7 +106,7 @@ export const Step = z.discriminatedUnion("op", [
     column: z.string(),
     method: z.string(),
     /** Only clusters the user approved. Each maps several raw values to one canonical value. */
-    clusters: z.array(z.object({ values: z.array(z.string()).min(2), to: z.string() })).min(1),
+    clusters: z.array(z.object({ values: z.array(z.string()).min(2), to: z.string(), /** Rows the cluster held when it was reviewed. */ rows: z.number().optional() })).min(1),
   }),
   z.object({ ...base, op: z.literal("sql"), sql: z.string().min(1) }),
 ]);

@@ -4,7 +4,7 @@
 import { runIngest } from "./worker";
 
 export async function dispatchIngest(jobId: string): Promise<void> {
-  const hook = process.env.ARTHUR_WORKER_WAKE_URL;
+  const hook = process.env.ARTHUR_WORKER_WAKE_URL ?? (process.env.ARTHUR_WORKER_URL ? new URL("/wake", process.env.ARTHUR_WORKER_URL).toString() : undefined);
   if (hook) {
     await fetch(hook, { method: "POST", headers: { authorization: `Bearer ${process.env.ARTHUR_WORKER_TOKEN ?? ""}`, "content-type": "application/json" }, body: JSON.stringify({ jobId }) }).catch((e) => console.error("[dispatch]", e));
     return;

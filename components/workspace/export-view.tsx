@@ -15,7 +15,7 @@ import { compileChart, MAX_MARKS, methodLine } from "@/lib/query/chart";
 import { compileDataset } from "@/lib/query/pipeline";
 import { rowsToObjects } from "@/lib/engine/result";
 import { buildSpec, exportChart } from "@/lib/chart/render";
-import { fileNameFor, fingerprint, footerHeight, footerLines, textScale, wrapFooter, SIZES, svgToPng, tableSvg, withFooterPng, withFooterSvg, type SizeId } from "@/lib/chart/export";
+import { canvasMeasure, fileNameFor, fingerprint, footerHeight, footerLines, textScale, wrapFooter, SIZES, svgToPng, tableSvg, withFooterPng, withFooterSvg, type SizeId } from "@/lib/chart/export";
 import { exportProjectArchive } from "@/lib/store/archive";
 import { getBrowserEngine } from "@/lib/engine/browser/duckdb";
 import { dbNameFor } from "@/lib/store/local";
@@ -51,12 +51,13 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   const values = rowsToObjects(await engine.query(q.sql)).slice(0, MAX_MARKS);
   const { width, height } = SIZES[opts.size];
   const t = textScale(width);
-  const lines = wrapFooter(footerLines(project, w, q, opts), width, t);
+  const measure = await canvasMeasure();
+  const lines = wrapFooter(footerLines(project, w, q, opts), { width, height, t, measure });
   const chartH = height - footerHeight(lines, t);
   const subtitle = [w.format.subtitle, methodLine(q.labels, values)].filter(Boolean) as string[];
   const text: Rendered["text"] = { title: q.labels.title, subtitle, footer: lines };
   if (w.chart === "table") {
-    const svg = withFooterSvg(tableSvg(q.labels.title, q.spec.columns as never, values, width, chartH, t), lines, t);
+    const svg = withFooterSvg(tableSvg(q.labels.title, q.spec.columns as never, values, width, chartH, t), lines, t, measure);
     return { blob: opts.format === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : await svgToPng(svg, opts.scale), text };
   }
   Object.assign(text, { x: q.labels.xTitle || undefined, y: q.labels.yTitle || undefined, color: q.labels.colorTitle });
@@ -65,7 +66,7 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   spec.spec.title = { text: q.labels.title, subtitle };
   const blob = await exportChart(spec, opts.format, opts.scale);
   if (opts.format === "png") return { blob: await withFooterPng(blob, lines, opts.scale, t), text };
-  return { blob: new Blob([withFooterSvg(await blob.text(), lines, t)], { type: "image/svg+xml" }), text };
+  return { blob: new Blob([withFooterSvg(await blob.text(), lines, t, measure)], { type: "image/svg+xml" }), text };
 }
 
 const fmtDims = (d: { width: number; height: number }, format: "png" | "svg", scale: number) =>
@@ -99,6 +100,9 @@ function PrintedText({ text }: { text: Rendered["text"] }) {
   );
 }
 
+/** Long enough for a full citation; the footer never takes more than a quarter of the image. */
+const SOURCE_MAX = 240;
+
 export function ExportView() {
   const project = useWorkspace((s) => s.project)!;
   const update = useWorkspace((s) => s.update);
@@ -115,8 +119,8 @@ export function ExportView() {
 
   // Live preview of the first selected chart, rendered by the same path as the download.
   const previewId = project.worksheets.find((w) => selected.has(w.id))?.id;
-  const previewKey = previewId ? JSON.stringify([previewId, size, source, method, dataVersion, fingerprint(project, project.worksheets.find((w) => w.id === previewId)!)]) : null;
-  const [preview, setPreview] = useState<{ key: string; url: string; text: Rendered["text"]; size: SizeId } | { key: string; error: string } | null>(null);
+  const previewKey = previewId ? JSON.stringify([previewId, format, size, source, method, dataVersion, fingerprint(project, project.worksheets.find((w) => w.id === previewId)!)]) : null;
+  const [preview, setPreview] = useState<{ key: string; url: string; text: Rendered["text"]; size: SizeId; format: "png" | "svg" } | { key: string; error: string } | null>(null);
   const [enlarged, setEnlarged] = useState(false);
   const enlargeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -126,10 +130,12 @@ export function ExportView() {
     const t = setTimeout(async () => {
       try {
         const w = useWorkspace.getState().project!.worksheets.find((x) => x.id === previewId)!;
-        const r = await renderWithText(useWorkspace.getState().project!, w, { format: "png", size, scale: 1, source, method });
+        // The proof is the chosen format itself, so an SVG is checked as the SVG that downloads.
+        const fmt = format === "svg" ? "svg" : "png";
+        const r = await renderWithText(useWorkspace.getState().project!, w, { format: fmt, size, scale: 1, source, method });
         if (cancelled) return;
         url = URL.createObjectURL(r.blob);
-        setPreview({ key: previewKey, url, text: r.text, size });
+        setPreview({ key: previewKey, url, text: r.text, size, format: fmt });
       } catch (e) {
         if (!cancelled) setPreview({ key: previewKey, error: friendlyError(e) });
       }
@@ -289,13 +295,8 @@ export function ExportView() {
               <figure className="mt-5" aria-labelledby="ex-preview-cap">
                 <div className="relative overflow-hidden rounded-md bg-canvas shadow-[inset_0_0_0_1px_var(--color-hairline)]" style={{ aspectRatio: `${SIZES[ready?.size ?? size].width} / ${SIZES[ready?.size ?? size].height}`, maxHeight: 360 }}>
                   {ready ? (
-                    <button ref={enlargeRef} type="button" onClick={() => setEnlarged(true)} className="group block size-full cursor-zoom-in" aria-label={`Open the preview of “${ready.text.title}” at full size`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={ready.url} alt="" className="size-full object-contain" />
-                      <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-sm bg-canvas/95 px-2 py-1 text-caption text-ink shadow-2 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 sm:opacity-80">
-                        <Maximize2 className="size-3" aria-hidden /> Full size
-                      </span>
-                    </button>
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={ready.url} alt={describeImage(ready.text)} className="size-full object-contain" />
                   ) : preview && "error" in preview ? (
                     <p className="grid size-full place-items-center p-6 text-center text-body-sm text-body">{preview.error}</p>
                   ) : (
@@ -309,9 +310,14 @@ export function ExportView() {
                     </span>
                   )}
                 </div>
-                <figcaption id="ex-preview-cap" className="mt-2 flex justify-between font-mono text-caption text-body">
-                  <span>Preview at 1×{format === "svg" ? ", same layout as the SVG" : ""}{selected.size > 1 ? " · first selected chart" : ""}</span>
-                  <span className="tabular">Downloads at {fmtDims(SIZES[ready?.size ?? size], format, scale)}</span>
+                <figcaption id="ex-preview-cap" className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-caption text-body">
+                  <span>
+                    {ready?.format === "svg" ? "SVG proof" : "PNG proof"}, scaled to fit{selected.size > 1 ? " · first selected chart" : ""}
+                    <span className="tabular font-mono"> · downloads at {fmtDims(SIZES[ready?.size ?? size], format, scale)}</span>
+                  </span>
+                  <Button ref={enlargeRef} variant="secondary" size="sm" disabled={!ready} onClick={() => setEnlarged(true)}>
+                    <Maximize2 /> View full size
+                  </Button>
                 </figcaption>
                 {ready && <PrintedText text={ready.text} />}
               </figure>
@@ -358,8 +364,11 @@ export function ExportView() {
             )}
             <div className="grid gap-1.5">
               <Label htmlFor="ex-src">Source note</Label>
-              <Input id="ex-src" aria-describedby="ex-src-hint" value={source} onChange={(e) => setSource(e.target.value)} />
-              <p id="ex-src-hint" className="text-caption text-body">Printed under the chart, e.g. &ldquo;Palmer Station LTER, 2007&ndash;2009&rdquo;.</p>
+              <Input id="ex-src" aria-describedby="ex-src-hint" maxLength={SOURCE_MAX} value={source} onChange={(e) => setSource(e.target.value)} />
+              <p id="ex-src-hint" className="flex justify-between gap-3 text-caption text-body">
+                <span>Printed under the chart, e.g. &ldquo;Palmer Station LTER, 2007&ndash;2009&rdquo;.</span>
+                {source.length > SOURCE_MAX * 0.8 && <span className="tabular shrink-0">{source.length}/{SOURCE_MAX}</span>}
+              </p>
             </div>
             <label className="flex items-center justify-between gap-3 text-body-sm">
               <span>
@@ -373,7 +382,7 @@ export function ExportView() {
                 {busy === "charts" ? <Loader2 className="animate-spin" /> : <Download />} Download {selected.size > 1 ? `${selected.size} charts` : "chart"}
               </Button>
               <Button variant="secondary" disabled={selected.size !== 1 || !!busy || typeof ClipboardItem === "undefined"} onClick={copy} title="Copies a PNG image to paste into slides or documents">
-                {busy === "copy" ? <Loader2 className="animate-spin" /> : <ClipboardCopy />} Copy
+                {busy === "copy" ? <Loader2 className="animate-spin" /> : <ClipboardCopy />} Copy PNG
               </Button>
             </div>
           </div>

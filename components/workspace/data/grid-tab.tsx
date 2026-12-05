@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useSql } from "@/lib/client/use-query";
+import { friendlyError, useSql } from "@/lib/client/use-query";
 import { useWorkspace } from "@/lib/store/workspace";
 import type { CompiledDataset } from "@/lib/query/pipeline";
 import { ident, RID } from "@/lib/query/sql";
@@ -138,7 +138,8 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
         aria-rowcount={total + 1}
         aria-colcount={ncols + 1}
         tabIndex={0}
-        aria-activedescendant={focused ? activeId : undefined}
+        // Only point at a cell that is mounted; a row scrolled out of the window isn't in the DOM.
+        aria-activedescendant={focused && (active.r === -1 || items.some((i) => i.index === active.r)) ? activeId : undefined}
         onKeyDown={onKey}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -174,7 +175,25 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
           </div>
           <div style={{ height: rows.getTotalSize(), position: "relative" }}>
             {items.map((vi) => {
-              const row = pages.current.get(Math.floor(vi.index / PAGE))?.[vi.index % PAGE];
+              const pageNo = Math.floor(vi.index / PAGE);
+              const row = pages.current.get(pageNo)?.[vi.index % PAGE];
+              if (row === undefined && failed.current.has(pageNo))
+                return (
+                  <div key={vi.key} role="row" aria-rowindex={vi.index + 2} className="absolute left-0 flex w-full items-center border-b border-hairline/70 bg-error-soft/30" style={{ height: ROW_H, transform: `translateY(${vi.start}px)` }}>
+                    <div role="rowheader" aria-colindex={1} className="tabular sticky left-0 w-16 shrink-0 border-r border-hairline bg-canvas px-2 text-right font-mono text-caption leading-[30px] text-body">{vi.index + 1}</div>
+                    {/* One message per failed page, on its first visible row, with a retry. */}
+                    <div id={`gc-${vi.index}-0`} role="gridcell" aria-colindex={2} aria-colspan={ncols} className="sticky left-16 flex items-center gap-3 px-3 text-caption text-error-deep">
+                      {vi.index % PAGE === 0 || vi.index === items[0]?.index ? (
+                        <>
+                          Rows {formatCount(pageNo * PAGE + 1)}&ndash;{formatCount(Math.min(total, (pageNo + 1) * PAGE))} couldn&rsquo;t be loaded.
+                          <button type="button" className="rounded-xs px-1 font-medium text-ink underline underline-offset-2 hover:bg-canvas-soft-2" onClick={() => (failed.current.delete(pageNo), force((n) => n + 1))}>
+                            Try again
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                );
               return (
                 <div key={vi.key} role="row" aria-rowindex={vi.index + 2} className="absolute left-0 flex w-full border-b border-hairline/70 hover:bg-canvas-soft" style={{ height: ROW_H, transform: `translateY(${vi.start}px)` }}>
                   <div role="rowheader" aria-colindex={1} className="tabular sticky left-0 w-16 shrink-0 border-r border-hairline bg-canvas px-2 text-right font-mono text-caption leading-[30px] text-body">{vi.index + 1}</div>
@@ -192,7 +211,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
                         style={{ width: widths[j] }}
                         className={cn("shrink-0 truncate border-r border-hairline/70 px-2 leading-[30px]", num ? "tabular text-right font-mono text-caption" : "text-body-sm", focused && activeId === `gc-${vi.index}-${j}` && "shadow-[inset_0_0_0_2px_var(--color-link)]")}
                       >
-                        {row === undefined ? (failed.current.has(Math.floor(vi.index / PAGE)) ? (j === 0 ? <span className="text-caption text-error-deep">Couldn&rsquo;t load these rows</span> : null) : <span className="inline-block h-2.5 w-2/3 animate-pulse rounded-xs bg-canvas-soft-2 align-middle" />) : v === null ? <span className="font-mono text-caption text-body">blank</span> : typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : String(v)}
+                        {row === undefined ? <span className="inline-block h-2.5 w-2/3 animate-pulse rounded-xs bg-canvas-soft-2 align-middle" /> : v === null ? <span className="font-mono text-caption text-body">blank</span> : typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : String(v)}
                       </div>
                     );
                   })}
@@ -205,7 +224,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
       {!atRight && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-black/[0.06] to-transparent" />}
       </div>
       <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-4 border-t border-hairline bg-canvas-soft px-4 py-1 font-mono text-caption text-body" aria-live="polite">
-        <span>{count.loading ? "Counting…" : `${formatCount(total)} rows · ${ncols} columns`}</span>
+        <span className={count.error ? "text-error-deep" : undefined}>{count.loading ? "Counting…" : count.error ? `Couldn’t count the rows (${friendlyError(count.error)}) · ${ncols} columns` : `${formatCount(total)} rows · ${ncols} columns`}</span>
         {focused && active.r >= 0 && activeRow && (
           <span className="min-w-0 basis-full break-words text-ink">
             Row {formatCount(active.r + 1)} · {compiled.columns[active.c]!.name}: {fmtCell(activeValue)}

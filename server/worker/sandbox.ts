@@ -20,7 +20,8 @@ export const DEFAULT_LIMITS: SandboxLimits = {
   maxRows: 10_000,
   tempMb: 2048,
   deadlineMs: 90_000,
-  maxOutputBytes: 8 * 1024 * 1024,
+  // Below the 4.5 MB response limit of a hosted web function, which relays the result.
+  maxOutputBytes: 4_000_000,
 };
 
 export type SandboxResult =

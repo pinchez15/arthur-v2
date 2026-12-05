@@ -37,7 +37,8 @@ export function storage(): Storage {
 /** Keys are always derived on the server from ids, never from user input. */
 export const keys = {
   original: (owner: string, projectId: string, sourceId: string, revision: number) => `u/${safe(owner)}/${projectId}/${sourceId}/r${revision}/original`,
-  derived: (owner: string, projectId: string, sourceId: string, revision: number) => `u/${safe(owner)}/${projectId}/${sourceId}/r${revision}/source.duckdb`,
+  /** One folder per ingest attempt, so an attempt that loses its lease can remove exactly its own file. */
+  derived: (owner: string, projectId: string, sourceId: string, attempt: string) => `u/${safe(owner)}/${projectId}/${sourceId}/${safe(attempt)}/source.duckdb`,
   project: (owner: string, projectId: string) => `u/${safe(owner)}/${projectId}/`,
 };
 const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");

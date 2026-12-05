@@ -4,6 +4,7 @@ import { DataType, Type } from "apache-arrow";
 import type { Column } from "@/lib/model/schema";
 import { toColumnType } from "@/lib/query/types";
 import { normalizeValue, type Cell, type QueryResult } from "./result";
+import { civilFromDays, formatTimestamp } from "./temporal";
 
 function duckTypeOf(t: DataType): string {
   switch (t.typeId) {
@@ -27,8 +28,11 @@ function duckTypeOf(t: DataType): string {
     }
     case Type.Date:
       return "DATE";
-    case Type.Timestamp:
-      return "TIMESTAMP";
+    case Type.Timestamp: {
+      const ts = t as unknown as { unit: number; timezone?: string | null };
+      if (ts.timezone) return "TIMESTAMP WITH TIME ZONE";
+      return ["TIMESTAMP_S", "TIMESTAMP_MS", "TIMESTAMP", "TIMESTAMP_NS"][ts.unit] ?? "TIMESTAMP";
+    }
     case Type.Time:
       return "TIME";
     default:
@@ -36,20 +40,13 @@ function duckTypeOf(t: DataType): string {
   }
 }
 
-const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-
 function cell(v: unknown, t: DataType): Cell {
   if (v === null || v === undefined) return null;
   switch (t.typeId) {
     case Type.Date: {
-      const d = v instanceof Date ? v : new Date(Number(v));
-      return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-    }
-    case Type.Timestamp: {
-      const d = v instanceof Date ? v : new Date(Number(v));
-      const base = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-      const ms = d.getUTCMilliseconds();
-      return ms ? `${base}.${pad(ms, 3)}` : base;
+      // DateDay and DateMillisecond both arrive as whole days.
+      const ms = v instanceof Date ? v.getTime() : Number(v);
+      return civilFromDays(Math.floor(ms / 86_400_000));
     }
     case Type.Decimal: {
       const d = t as unknown as { scale: number };
@@ -75,6 +72,22 @@ export function arrowToResult(table: Table): QueryResult {
   fields.forEach((f, c) => {
     const vec = table.getChildAt(c)!;
     let r = 0;
+    if (f.type.typeId === Type.Timestamp) {
+      // Read the raw int64s: the iterator would round to milliseconds.
+      const ts = f.type as unknown as { unit: 0 | 1 | 2 | 3; timezone?: string | null };
+      for (const data of vec.data) {
+        const values = data.values as unknown as BigInt64Array | Int32Array;
+        for (let i = 0; i < data.length; i++) {
+          if (!data.getValid(i)) {
+            rows[r++]![c] = null;
+            continue;
+          }
+          const raw = values instanceof BigInt64Array ? values[i]! : BigInt.asIntN(64, (BigInt(values[2 * i + 1]!) << 32n) | BigInt(values[2 * i]! >>> 0));
+          rows[r++]![c] = formatTimestamp(raw, ts.unit, !!ts.timezone);
+        }
+      }
+      return;
+    }
     for (const v of vec as Iterable<unknown>) rows[r++]![c] = cell(v, f.type);
   });
   return { columns, rows };

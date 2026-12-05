@@ -81,16 +81,16 @@ function NavItem({ active, onClick, icon: Icon, children, meta }: { active: bool
   return (
     <button
       onClick={onClick}
-      title={typeof children === "string" ? children : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-body-sm transition-colors duration-100",
+        // Names wrap instead of truncating, so a long sheet or dataset name is always readable.
+        "group relative flex min-h-8 w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left text-body-sm leading-5 transition-colors duration-100 max-sm:min-h-11 pointer-coarse:min-h-11 pointer-coarse:items-center",
         active ? "bg-canvas text-ink shadow-2" : "text-body hover:bg-canvas-soft-2 hover:text-ink",
       )}
     >
-      <Icon className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {meta && <span className="font-mono text-caption text-body">{meta}</span>}
+      <Icon className="mt-[3px] size-3.5 shrink-0 pointer-coarse:mt-0" />
+      <span className="min-w-0 flex-1 break-words">{children}</span>
+      {meta && <span className="mt-px font-mono text-caption text-body">{meta}</span>}
     </button>
   );
 }

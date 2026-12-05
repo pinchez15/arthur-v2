@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { FileUp, Info, Loader2, RotateCcw, X } from "lucide-react";
+import { ArrowRight, FileUp, Info, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +64,22 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
   const [preview, setPreview] = useState<QueryResult | null>(null);
   // The file and settings the shown preview was made from; Import needs them to match the current ones.
   const [previewFor, setPreviewFor] = useState<string | null>(null);
+  // Whether columns continue past the right edge of the preview, for the fade and the cue.
+  const scroller = useRef<HTMLDivElement>(null);
+  const [moreRight, setMoreRight] = useState(false);
+  const measureScroll = useCallback(() => {
+    const el = scroller.current;
+    setMoreRight(!!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    measureScroll();
+    const ro = new ResizeObserver(measureScroll);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [preview, measureScroll]);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   // Blank markers are detected once per file; after that the student's choices stand.
@@ -341,8 +357,8 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
                 {blankCount > 0 && <Badge tone="neutral">{blankCount} blank cells in these rows</Badge>}
                 {previewing && <Loader2 className="size-3.5 animate-spin" />}
               </div>
-              <div className="hairline-over overflow-hidden rounded-md bg-canvas shadow-2">
-                <div className="overflow-x-auto outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-link)]" tabIndex={0} role="region" aria-label="Preview rows. Scroll sideways to see every column.">
+              <div className="hairline-over relative overflow-hidden rounded-md bg-canvas shadow-2">
+                <div ref={scroller} onScroll={measureScroll} className="overflow-x-auto outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-link)]" tabIndex={0} role="region" aria-label="Preview rows. Scroll sideways to see every column.">
                 <table className="w-full border-collapse text-body-sm">
                   <thead className="sticky top-0 bg-canvas">
                     <tr>
@@ -367,8 +383,8 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
                     {preview.rows.map((r, i) => (
                       <tr key={i} className="even:bg-canvas-soft/60">
                         {r.map((v, j) => (
-                          <td key={j} className={cn("max-w-[260px] truncate border-r border-hairline px-3 py-1.5 last:border-r-0", typeof v === "number" && "tabular text-right font-mono text-caption")}>
-                            {v === null ? <span className="font-mono text-caption text-body">blank</span> : <span title={String(v).length > 30 ? String(v) : undefined}>{String(v)}</span>}
+                          <td key={j} className={cn("min-w-[72px] max-w-[260px] whitespace-normal break-words border-r border-hairline px-3 py-1.5 align-top last:border-r-0", typeof v === "number" && "tabular text-right font-mono text-caption")}>
+                            {v === null ? <span className="font-mono text-caption text-body">blank</span> : String(v)}
                           </td>
                         ))}
                       </tr>
@@ -376,7 +392,13 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
                   </tbody>
                 </table>
                 </div>
+                {moreRight && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-canvas to-transparent" />}
               </div>
+              {moreRight && (
+                <p className="mt-2 flex items-center justify-end gap-1 text-caption text-body">
+                  More columns to the right. Scroll the table sideways, or focus it and use the arrow keys. <ArrowRight className="size-3.5" aria-hidden />
+                </p>
+              )}
             </div>
           )}
         </section>

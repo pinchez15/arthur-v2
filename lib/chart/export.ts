@@ -69,28 +69,83 @@ export const textScale = (width: number) => Math.min(2, Math.max(1.15, width / 8
 const FOOT_FAMILY = "'Geist Variable', Geist, system-ui, sans-serif";
 const FOOT = (t: number) => ({ font: 13 * t, line: 20 * t, pad: 16 * t });
 
-/** Wraps footer lines to the image width at the footer's text size (Geist averages ~0.55 em a character). */
-export function wrapFooter(lines: string[], width: number, t = 1): string[] {
+export type Measure = (text: string, fontPx: number) => number;
+
+/**
+ * A deliberately generous per-glyph width estimate (in em) for when no canvas is available. It
+ * over-estimates wide glyphs (W, M, CJK) so wrapped lines never run past the edge.
+ */
+export const estimateWidth: Measure = (text, fontPx) => {
+  let em = 0;
+  for (const ch of text) {
+    if (/[\u2E80-\uFFEF]/.test(ch)) em += 1.05;
+    else if (/[WMm@%&—]/.test(ch)) em += 0.95;
+    else if (/[A-Z]/.test(ch)) em += 0.74;
+    else if (/[0-9]/.test(ch)) em += 0.62;
+    else if (/[ijlI.,:;'!|\s]/.test(ch)) em += 0.32;
+    else em += 0.6;
+  }
+  return em * fontPx;
+};
+
+/** Measures with the footer's real font in this browser (after it has loaded), with a small margin. */
+export async function canvasMeasure(): Promise<Measure> {
+  if (typeof OffscreenCanvas === "undefined") return estimateWidth;
+  await document.fonts?.load(`13px ${FOOT_FAMILY}`).catch(() => undefined);
+  const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+  if (!ctx) return estimateWidth;
+  return (text, px) => {
+    ctx.font = `${px}px ${FOOT_FAMILY}`;
+    return ctx.measureText(text).width * 1.02;
+  };
+}
+
+/** At most a quarter of the image goes to the footer; the chart keeps the rest. */
+export const maxFooterLines = (height: number, t = 1) => Math.max(1, Math.floor((height * 0.25 - FOOT(t).pad) / FOOT(t).line));
+
+/**
+ * Wraps footer lines to the image width by measured text width, breaking long words by glyph.
+ * Lines beyond the footer's share of the height are cut and the last one ends with an ellipsis.
+ */
+export function wrapFooter(lines: string[], o: { width: number; height?: number; t?: number; measure?: Measure }): string[] {
+  const t = o.t ?? 1;
   const f = FOOT(t);
-  const max = Math.max(20, Math.floor((width - f.pad * 2) / (f.font * 0.56)));
-  return lines.flatMap((line) => {
-    const out: string[] = [];
+  const avail = o.width - f.pad * 2;
+  const m = o.measure ?? estimateWidth;
+  const fits = (s: string) => m(s, f.font) <= avail;
+  const out: string[] = [];
+  for (const line of lines) {
     let cur = "";
-    for (const word of line.split(/\s+/)) {
-      if (!cur) cur = word;
-      else if ((cur + " " + word).length <= max) cur += " " + word;
-      else {
-        out.push(cur);
-        cur = word;
+    for (const word of line.split(/\s+/).filter(Boolean)) {
+      const next = cur ? `${cur} ${word}` : word;
+      if (fits(next)) {
+        cur = next;
+        continue;
       }
-      while (cur.length > max) {
-        out.push(cur.slice(0, max));
-        cur = cur.slice(max);
+      // A word wider than a whole line continues the current line and breaks by glyph;
+      // otherwise the word starts a new line.
+      let rest = word;
+      if (!fits(word)) rest = next;
+      else if (cur) out.push(cur);
+      cur = "";
+      while (!fits(rest)) {
+        let k = 1;
+        const chars = [...rest];
+        while (k < chars.length && fits(chars.slice(0, k + 1).join(""))) k++;
+        out.push(chars.slice(0, k).join(""));
+        rest = chars.slice(k).join("");
       }
+      cur = rest;
     }
     if (cur) out.push(cur);
-    return out;
-  });
+  }
+  const max = o.height ? maxFooterLines(o.height, t) : Infinity;
+  if (out.length <= max) return out;
+  const kept = out.slice(0, max);
+  let last = kept[max - 1]!;
+  while (last && !fits(`${last}…`)) last = [...last].slice(0, -1).join("");
+  kept[max - 1] = `${last.trimEnd()}…`;
+  return kept;
 }
 
 /** Pixels the footer adds under the chart (at 1× pixel ratio); the chart is drawn shorter by exactly this much. */
@@ -112,14 +167,14 @@ export async function withFooterPng(png: Blob, lines: string[], scale: number, t
   ctx.fillStyle = "#4d4d4d";
   ctx.font = `${f.font * scale}px ${FOOT_FAMILY}`;
   ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, pad, img.height + pad + i * f.line * scale, img.width - pad * 2));
+  lines.forEach((l, i) => ctx.fillText(l, pad, img.height + pad + i * f.line * scale));
   return canvas.convertToBlob({ type: "image/png" });
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Adds footer lines under a rendered SVG by extending its viewport. */
-export function withFooterSvg(svg: string, lines: string[], t = 1): string {
+export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Measure = estimateWidth): string {
   if (!lines.length) return svg;
   const m = svg.match(/<svg[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"/);
   if (!m) return svg;
@@ -128,7 +183,13 @@ export function withFooterSvg(svg: string, lines: string[], t = 1): string {
   const f = FOOT(t);
   const nh = h + footerHeight(lines, t);
   const foot = `<g class="arthur-footer"><rect x="${f.pad}" y="${h + f.pad / 2 - 1}" width="${w - f.pad * 2}" height="${t}" fill="#e5e5e5"/>${lines
-    .map((l, i) => `<text x="${f.pad}" y="${h + f.pad + i * f.line + f.font}" font-family="Geist, system-ui, sans-serif" font-size="${f.font}" fill="#4d4d4d">${esc(l)}</text>`)
+    .map((l, i) => {
+      // A viewer without Geist may set the text wider; pin long lines to their measured width so
+      // they can't run past the edge in any renderer.
+      const width = Math.min(measure(l, f.font), w - f.pad * 2);
+      const pin = width > (w - f.pad * 2) * 0.7 ? ` textLength="${width.toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : "";
+      return `<text x="${f.pad}" y="${h + f.pad + i * f.line + f.font}" font-family="'Geist Variable', Geist, system-ui, sans-serif" font-size="${f.font}" fill="#4d4d4d"${pin}>${esc(l)}</text>`;
+    })
     .join("")}</g>`;
   return svg
     .replace(/(<svg[^>]*\bheight=")([\d.]+)(")/, `$1${nh}$3`)

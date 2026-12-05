@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Check, Cloud, GraduationCap, Laptop } from "lucide-react";
+import { Check, Cloud, GraduationCap, Laptop, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,17 +25,29 @@ export function NewProjectDialog({
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  onCreate: (p: NewProjectInput) => void;
+  /** Resolves once the project exists; a rejection keeps the dialog open with the message. */
+  onCreate: (p: NewProjectInput) => Promise<void>;
   serverAvailable: boolean;
   serverReason?: string;
 }) {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<"local" | "server">("local");
   const [assignment, setAssignment] = useState(false);
-  const submit = (e: React.FormEvent) => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onCreate({ name: name.trim() || "Untitled project", mode, assignment });
-    setName("");
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onCreate({ name: name.trim() || "Untitled project", mode, assignment });
+      setName("");
+    } catch (err) {
+      setError(`Arthur couldn\u2019t create the project: ${err instanceof Error ? err.message : String(err)}. Your choices are kept; try again.`);
+    } finally {
+      setSaving(false);
+    }
   };
   const options = [
     { id: "local" as const, icon: Laptop, title: "On this device", body: "Runs in your browser. Nothing is uploaded and no account is needed. Best for files up to about 1 GB.", tag: "Recommended" },
@@ -101,12 +113,18 @@ export function NewProjectDialog({
             </span>
             <Switch checked={assignment} onCheckedChange={setAssignment} aria-label="Assignment mode" />
           </label>
+          {error && (
+            <p role="alert" className="rounded-sm bg-error-soft px-3 py-2 text-body-sm text-error-deep">
+              {error}
+            </p>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              Create project
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" /> : null}
+              {saving ? "Creating…" : "Create project"}
             </Button>
           </DialogFooter>
         </form>

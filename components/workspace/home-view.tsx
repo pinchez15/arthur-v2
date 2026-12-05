@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, BarChart3, Database, FileUp, Loader2, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { railSteps } from "@/lib/analysis/assignment";
 import { useWorkspace } from "@/lib/store/workspace";
 import { formatBytes, formatCount } from "@/lib/utils";
 import { SAMPLES, addSampleDataset, type SampleId } from "./samples";
@@ -21,6 +22,7 @@ export function HomeView() {
       <div className="mx-auto max-w-[1040px] px-8 py-10">
         <p className="eyebrow">Overview</p>
         <h1 className="mt-2 text-display-lg">{project.name}</h1>
+        <NextStep />
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
           <section className="rounded-md bg-canvas shadow-2">
             <header className="flex items-center justify-between border-b border-hairline px-5 py-3">
@@ -38,9 +40,15 @@ export function HomeView() {
                       <Database className="size-4 text-body" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body-sm font-medium">{d.name}</span>
-                        <span className="block font-mono text-caption text-body">
-                          {src ? `${src.fileName} · ${formatCount(src.rowCount)} rows · ${src.columns.length} columns · ${formatBytes(src.size)}` : d.base.kind === "join" ? "Joined dataset" : "Stacked dataset"}
-                          {d.cursor > 0 && ` · ${d.cursor} step${d.cursor === 1 ? "" : "s"}`}
+                        <span className="flex flex-wrap gap-x-2 font-mono text-caption text-body">
+                          {(src ? [src.fileName, `${formatCount(src.rowCount)} rows · ${src.columns.length} columns`, formatBytes(src.size)] : [d.base.kind === "join" ? "Joined dataset" : "Stacked dataset"])
+                            .concat(d.cursor > 0 ? [`${d.cursor} cleaning step${d.cursor === 1 ? "" : "s"}`] : [])
+                            .map((bit, i) => (
+                              <span key={i} className="whitespace-nowrap">
+                                {i > 0 && <span aria-hidden>· </span>}
+                                {bit}
+                              </span>
+                            ))}
                         </span>
                       </span>
                       {src?.status === "missing" ? (
@@ -168,5 +176,45 @@ function FirstRun() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * For assignment projects: the checklist's next step, with the one action that does it, so the
+ * overview and the rail point the same way.
+ */
+function NextStep() {
+  const project = useWorkspace((s) => s.project)!;
+  const setView = useWorkspace((s) => s.setView);
+  const addWorksheet = useWorkspace((s) => s.addWorksheet);
+  if (!project.assignment.enabled) return null;
+  const next = railSteps(project).find((s) => !s.done);
+  if (!next) return null;
+  const ds = project.datasets[0];
+  const action: { label: string; run: () => void } | null =
+    next.id === "check" && ds
+      ? { label: "Open the profile", run: () => setView({ kind: "data", datasetId: ds.id, tab: "profile" }) }
+      : next.id === "clean" && ds
+        ? { label: "Prepare the data", run: () => setView({ kind: "data", datasetId: ds.id, tab: "prepare" }) }
+        : next.id === "chart" && ds
+          ? { label: project.worksheets[0] ? "Open your sheet" : "Build a chart", run: () => (project.worksheets[0] ? setView({ kind: "sheet", worksheetId: project.worksheets[0].id }) : addWorksheet({ datasetId: ds.id })) }
+          : next.id === "explain"
+            ? { label: "Open the story outline", run: () => setView({ kind: "story" }) }
+            : next.id === "export"
+              ? { label: "Export", run: () => setView({ kind: "export" }) }
+              : null;
+  return (
+    <section aria-labelledby="next-step" className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-md bg-canvas px-5 py-4 shadow-2">
+      <div className="min-w-0 flex-1">
+        <p className="eyebrow">Next in your checklist</p>
+        <h2 id="next-step" className="mt-1 text-body-md font-medium">{next.title}</h2>
+        <p className="text-body-sm text-body">{next.hint}</p>
+      </div>
+      {action && (
+        <Button variant="primary" size="md" onClick={action.run}>
+          {action.label} <ArrowRight />
+        </Button>
+      )}
+    </section>
   );
 }

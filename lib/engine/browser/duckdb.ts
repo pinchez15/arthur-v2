@@ -16,6 +16,7 @@ export interface BrowserEngine {
   preview(file: File, o: ImportOptions): Promise<QueryResult>;
   importFile(file: File, table: string, o: ImportOptions, opts?: { temp?: boolean }): Promise<{ columns: Column[]; rowCount: number }>;
   dropTable(table: string): Promise<void>;
+  replaceTable(staging: string, table: string): Promise<void>;
   hasTable(table: string): Promise<boolean>;
   exportParquet(table: string): Promise<Uint8Array>;
   exportCsv(sql: string): Promise<Uint8Array>;
@@ -178,6 +179,20 @@ async function create(dbName: string | null): Promise<BrowserEngine> {
         } finally {
           await db.dropFile(name);
         }
+      }),
+    replaceTable: (staging, table) =>
+      exclusive(async () => {
+        await conn.query("BEGIN");
+        try {
+          await conn.query(`DROP TABLE IF EXISTS main.${ident(table)}`);
+          await conn.query(`DROP TABLE IF EXISTS temp.${ident(table)}`);
+          await conn.query(`ALTER TABLE ${ident(staging)} RENAME TO ${ident(table)}`);
+          await conn.query("COMMIT");
+        } catch (e) {
+          await conn.query("ROLLBACK");
+          throw e;
+        }
+        await checkpoint();
       }),
     dropTable: (table) =>
       exclusive(async () => {

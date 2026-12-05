@@ -61,6 +61,9 @@ function resolve(ctx: Ctx, name: string): { sql: string; aggregate: boolean; typ
   throw new CompileError(`Field "${name}" is no longer in this dataset`);
 }
 
+/** Axis label for a blank category: "(blank)" rather than Vega's "null". */
+const BLANK_LABEL = "datum.value === null ? '(blank)' : datum.label";
+
 function dimExpr(ctx: Ctx, r: FieldRef): string {
   const f = resolve(ctx, r.field);
   if (f.aggregate) throw new CompileError(`"${r.field}" is a summary and can't be used as a category`);
@@ -263,7 +266,7 @@ function compileChartRaw(input: ChartInput): ChartQuery {
         type: temporal ? "temporal" : isNumeric(resolve(ctx, dimRef.field)) && mark !== "bar" ? "quantitative" : "ordinal",
         title: labels.xTitle,
         sort: mark === "bar" ? vlSort(w.format.sort) : undefined,
-        ...(temporal ? { timeUnit: vlTimeUnit(dimRef.timeUnit) } : {}),
+        ...(temporal ? { timeUnit: vlTimeUnit(dimRef.timeUnit) } : { axis: { labelExpr: BLANK_LABEL } }),
       };
       const meaEnc = { field: "y", type: "quantitative", title: labels.yTitle, stack: w.chart === "stacked_bar" || w.chart === "area" ? "zero" : null, axis: { format: d3Format(w.format.numberFormat) } };
       const spec = vlBase(labels, {
@@ -351,15 +354,17 @@ SELECT lo + coalesce(i, 0) * coalesce(nullif((hi - lo) / k, 0), 1) AS x, lo + (c
       const yf = resolve(ctx, yr.field);
       if (!isNumeric(yf) || yf.aggregate) throw new CompileError("A box plot needs a number field on Rows (y)");
       const group = w.x ? dimExpr(ctx, w.x) : "'All rows'";
-      const sql = `${pre}, v AS (SELECT ${group} AS x, CAST(${yf.sql} AS DOUBLE) AS v FROM base WHERE ${yf.sql} IS NOT NULL),
+      // A blank group is a real group unless the sheet hides blanks, so every join matches NULL to NULL.
+      const keep = w.x && nullsHidden ? ` AND ${group} IS NOT NULL` : "";
+      const sql = `${pre}, v AS (SELECT ${group} AS x, CAST(${yf.sql} AS DOUBLE) AS v FROM base WHERE ${yf.sql} IS NOT NULL${keep}),
 q AS (SELECT x, quantile_cont(v, 0.25) q1, median(v) med, quantile_cont(v, 0.75) q3, count(*) n FROM v GROUP BY x),
-w AS (SELECT q.x, q1, med, q3, n, min(v) FILTER (WHERE v >= q1 - 1.5 * (q3 - q1)) lo, max(v) FILTER (WHERE v <= q3 + 1.5 * (q3 - q1)) hi FROM q JOIN v USING (x) GROUP BY ALL),
-o AS (SELECT v.x, v.v, row_number() OVER (PARTITION BY v.x ORDER BY abs(v.v - w.med) DESC, v.v) r, count(*) OVER (PARTITION BY v.x) nout FROM v JOIN w USING (x) WHERE v.v < w.lo OR v.v > w.hi),
-b AS (SELECT ${group} AS x, count(*) AS nb FROM base WHERE ${yf.sql} IS NULL GROUP BY 1)
-SELECT 'box' AS kind, x, lo, q1, med, q3, hi, n, NULL::DOUBLE AS y, 0 AS nout, coalesce(b.nb, 0) AS nb FROM w LEFT JOIN b USING (x)
+w AS (SELECT q.x, q1, med, q3, n, min(v.v) FILTER (WHERE v.v >= q1 - 1.5 * (q3 - q1)) lo, max(v.v) FILTER (WHERE v.v <= q3 + 1.5 * (q3 - q1)) hi FROM q JOIN v ON v.x IS NOT DISTINCT FROM q.x GROUP BY ALL),
+o AS (SELECT v.x, v.v, row_number() OVER (PARTITION BY v.x ORDER BY abs(v.v - w.med) DESC, v.v) r, count(*) OVER (PARTITION BY v.x) nout FROM v JOIN w ON v.x IS NOT DISTINCT FROM w.x WHERE v.v < w.lo OR v.v > w.hi),
+b AS (SELECT ${group} AS x, count(*) AS nb FROM base WHERE ${yf.sql} IS NULL${keep} GROUP BY 1)
+SELECT 'box' AS kind, w.x, lo, q1, med, q3, hi, n, NULL::DOUBLE AS y, 0 AS nout, coalesce(b.nb, 0) AS nb FROM w LEFT JOIN b ON b.x IS NOT DISTINCT FROM w.x
 UNION ALL SELECT 'outlier', x, NULL, NULL, NULL, NULL, NULL, NULL, v, nout, 0 FROM o WHERE r <= ${OUTLIER_CAP}
-UNION ALL SELECT 'blanks', x, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, nb FROM b WHERE x NOT IN (SELECT x FROM w WHERE x IS NOT NULL)
-ORDER BY 1, 2 LIMIT ${MAX_MARKS + 1}`;
+UNION ALL SELECT 'blanks', x, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, nb FROM b WHERE NOT EXISTS (SELECT 1 FROM w WHERE w.x IS NOT DISTINCT FROM b.x)
+ORDER BY 1, 2 NULLS LAST LIMIT ${MAX_MARKS + 1}`;
       const labels: ChartLabels = {
         title: w.format.title ?? `${yr.field}${w.x ? ` by ${w.x.field}` : ""}`,
         aggregation: `Quartiles of ${yr.field}${w.x ? ` for each ${w.x.field}` : ""}`,
@@ -367,7 +372,7 @@ ORDER BY 1, 2 LIMIT ${MAX_MARKS + 1}`;
         yTitle: yT ?? yr.field,
         notes: [...notes, "Box: middle 50% of values (25th to 75th percentile) with the median line. Whiskers: values within 1.5 × the box height. Dots: values beyond the whiskers."],
       };
-      const enc = (extra: Record<string, unknown>) => ({ x: { field: "x", type: "nominal", title: labels.xTitle, axis: w.x ? {} : { labels: false, ticks: false } }, ...extra });
+      const enc = (extra: Record<string, unknown>) => ({ x: { field: "x", type: "nominal", title: labels.xTitle, axis: w.x ? { labelExpr: BLANK_LABEL } : { labels: false, ticks: false } }, ...extra });
       const spec = vlBase(labels, {
         layer: [
           { transform: [{ filter: "datum.kind === 'box'" }], mark: { type: "rule", color: COLOR.body }, encoding: enc({ y: { field: "lo", type: "quantitative", title: labels.yTitle, scale: { zero: false } }, y2: { field: "hi" } }) },

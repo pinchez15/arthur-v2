@@ -2,9 +2,28 @@
 import * as React from "react";
 import { Dialog as D } from "radix-ui";
 import { X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
-export const Dialog = D.Root;
+// The dialog's open state, so the content can animate out with Motion before it unmounts.
+const OpenContext = React.createContext(false);
+
+export function Dialog({ open: openProp, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof D.Root>) {
+  const [inner, setInner] = React.useState(defaultOpen ?? false);
+  const open = openProp ?? inner;
+  return (
+    <OpenContext.Provider value={open}>
+      <D.Root
+        open={open}
+        onOpenChange={(o) => {
+          if (openProp === undefined) setInner(o);
+          onOpenChange?.(o);
+        }}
+        {...props}
+      />
+    </OpenContext.Provider>
+  );
+}
 export const DialogTrigger = D.Trigger;
 export const DialogClose = D.Close;
 
@@ -14,28 +33,43 @@ export function DialogContent({
   hideClose,
   ...props
 }: React.ComponentProps<typeof D.Content> & { hideClose?: boolean }) {
+  const open = React.useContext(OpenContext);
   return (
-    <D.Portal>
-      <D.Overlay className="fixed inset-0 z-50 bg-ink/20 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_150ms_ease-out] data-[state=closed]:animate-[fade-out_120ms_ease-in]" />
-      <D.Content
-        className={cn(
-          "fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg bg-canvas p-6 shadow-5 outline-none",
-          "data-[state=open]:animate-[dialog-in_180ms_cubic-bezier(0.25,1,0.5,1)] data-[state=closed]:animate-[fade-out_120ms_ease-in]",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-        {!hideClose && (
-          <D.Close
-            className="absolute right-4 top-4 inline-flex size-7 items-center justify-center rounded-sm text-body hover:bg-canvas-soft-2 hover:text-ink"
-            aria-label="Close"
-          >
-            <X className="size-4" />
-          </D.Close>
-        )}
-      </D.Content>
-    </D.Portal>
+    <AnimatePresence>
+      {open && (
+        <D.Portal forceMount>
+          <D.Overlay asChild forceMount>
+            <motion.div
+              className="fixed inset-0 z-50 bg-ink/20 backdrop-blur-[2px]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.15, ease: "easeOut" } }}
+              exit={{ opacity: 0, transition: { duration: 0.12, ease: "easeIn" } }}
+            />
+          </D.Overlay>
+          <D.Content asChild forceMount {...props}>
+            <motion.div
+              className={cn(
+                "fixed left-1/2 top-1/2 z-50 grid w-[calc(100vw-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg bg-canvas p-6 shadow-5 outline-none",
+                className,
+              )}
+              initial={{ opacity: 0, scale: 0.97, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.18, ease: [0.25, 1, 0.5, 1] } }}
+              exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.12, ease: "easeIn" } }}
+            >
+              {children}
+              {!hideClose && (
+                <D.Close
+                  className="absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-sm text-body hover:bg-canvas-soft-2 hover:text-ink focus-visible:shadow-[0_0_0_2px_var(--color-link)] max-sm:size-11 pointer-coarse:size-11"
+                  aria-label="Close"
+                >
+                  <X className="size-4" />
+                </D.Close>
+              )}
+            </motion.div>
+          </D.Content>
+        </D.Portal>
+      )}
+    </AnimatePresence>
   );
 }
 export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {

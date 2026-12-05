@@ -34,7 +34,7 @@ interface IngestPayload {
 
 /** Claim one queued ingest job (or a specific one). Returns null if none is available. */
 async function claim(jobId?: string) {
-  const [j] = await asService((tx) => tx<{ id: string; owner: string; project_id: string; payload: IngestPayload }[]>`
+  const [j] = await asService((tx) => tx<{ id: string; owner: string; project_id: string; payload: IngestPayload; attempt: number }[]>`
     UPDATE public.jobs SET status = 'running', attempt = attempt + 1, lease_owner = ${workerId},
       lease_expires_at = now() + ${`${LEASE_MS} milliseconds`}::interval, updated_at = now()
     WHERE id = (
@@ -42,7 +42,7 @@ async function claim(jobId?: string) {
       WHERE kind = 'ingest' AND ${jobId ? tx`id = ${jobId}` : tx`true`}
         AND (status = 'queued' OR (status = 'running' AND lease_expires_at < now() AND attempt < 3))
       ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-    RETURNING id, owner, project_id, payload`);
+    RETURNING id, owner, project_id, payload, attempt`);
   return j ?? null;
 }
 
@@ -50,6 +50,7 @@ export async function runIngest(jobId?: string): Promise<boolean> {
   const job = await claim(jobId);
   if (!job) return false;
   const dir = mkdtempSync(path.join(ensure(WORK()), "ingest-"));
+  let uploaded: string | null = null;
   try {
     const [u] = await asService((tx) => tx<{ object_key: string; file_name: string; dataset_name: string; options: unknown; size: string }[]>`
       SELECT object_key, file_name, dataset_name, options, size FROM public.uploads WHERE id = ${job.payload.uploadId}`);
@@ -74,8 +75,9 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     });
     if (!r.ok) throw new Error(r.kind === "timeout" ? "Reading the file took too long." : `Arthur couldn't read this file: ${r.reason}`);
 
-    const derived = keys.derived(job.owner, job.project_id, job.payload.sourceId, 1);
+    const derived = keys.derived(job.owner, job.project_id, job.payload.sourceId, `${job.id}-a${job.attempt}`);
     await storage().upload(derived, path.join(dir, "source.duckdb"));
+    uploaded = derived;
 
     const source: Source = {
       id: job.payload.sourceId,
@@ -113,8 +115,9 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     });
   } catch (e) {
     if (e instanceof LeaseLost) {
-      // Another attempt owns the job now (or the project is gone): leave its state alone. Both
-      // attempts write the same derived key, so the file is not ours to remove.
+      // Another attempt owns the job now (or the project is gone): leave its state alone, and
+      // remove the file this attempt uploaded. Its key is attempt-specific, so no one else uses it.
+      if (uploaded) await storage().removePrefix(uploaded.slice(0, uploaded.lastIndexOf("/") + 1)).catch(() => {});
       return true;
     }
     const msg = e instanceof Error ? e.message : String(e);
@@ -134,6 +137,34 @@ export async function drainIngest(): Promise<number> {
   let n = 0;
   while (await runIngest()) n++;
   return n;
+}
+
+// ---------------------------------------------------------------- purges
+
+/**
+ * Sweep queued purges (decision D18). A purge is swept at most every `everyMs` and is done once
+ * it's older than `settleMs`: by then any ingest that was running at delete time has lost its
+ * lease, so nothing can write under the prefix again.
+ */
+export async function runPurges(opts: { settleMs?: number; everyMs?: number } = {}): Promise<number> {
+  const settle = opts.settleMs ?? LEASE_MS + 60_000;
+  const every = opts.everyMs ?? 5 * 60_000;
+  const due = await asService((tx) => tx<{ id: string; prefix: string; settled: boolean }[]>`
+    UPDATE public.purges SET last_run_at = now(), runs = runs + 1
+    WHERE id IN (
+      SELECT id FROM public.purges
+      WHERE done_at IS NULL AND (last_run_at IS NULL OR last_run_at <= now() - ${`${every} milliseconds`}::interval)
+      ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED)
+    RETURNING id, prefix, created_at <= now() - ${`${settle} milliseconds`}::interval AS settled`);
+  for (const p of due) {
+    try {
+      await storage().removePrefix(p.prefix);
+      if (p.settled) await asService((tx) => tx`UPDATE public.purges SET done_at = now(), error = NULL WHERE id = ${p.id}`);
+    } catch (e) {
+      await asService((tx) => tx`UPDATE public.purges SET error = ${String(e instanceof Error ? e.message : e).slice(0, 500)} WHERE id = ${p.id}`);
+    }
+  }
+  return due.length;
 }
 
 // ---------------------------------------------------------------- queries

@@ -75,7 +75,11 @@ export function ProjectsView() {
     if (sample && sample in SAMPLES) {
       // Consume the parameter first, so a reload or Back can't create the project twice.
       history.replaceState(null, "", "/projects");
-      void create({ name: SAMPLES[sample as SampleId].title, mode: "local", assignment: true }, sample);
+      const open = () =>
+        create({ name: SAMPLES[sample as SampleId].title, mode: "local", assignment: true }, sample).catch((e: unknown) =>
+          toast.error(`Couldn\u2019t open the sample: ${e instanceof Error ? e.message : String(e)}`, { action: { label: "Try again", onClick: () => void open() } }),
+        );
+      void open();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -214,9 +218,9 @@ export function ProjectsView() {
       <NewProjectDialog
         open={open}
         onOpenChange={setOpen}
-        onCreate={(i) => {
+        onCreate={async (i) => {
+          await create(i);
           setOpen(false);
-          void create(i);
         }}
         serverAvailable={!!session.user}
         serverReason={session.serverEnabled ? "Sign in to create server projects." : "Server processing isn't set up on this installation yet."}

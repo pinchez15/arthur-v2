@@ -2,6 +2,7 @@
 // Describes the encoding and its limits. Never states findings or conclusions about the data (PRD §4, §8).
 import type { Worksheet } from "@/lib/model/schema";
 import { aggLabel } from "@/lib/query/chart";
+import { displayName, humaniseLabel } from "@/lib/query/display-name";
 
 export interface Explanation {
   shows: string[];
@@ -12,10 +13,11 @@ export interface Explanation {
 const aggWord: Record<string, string> = { sum: "total", avg: "average", median: "median", min: "smallest", max: "largest", count: "count", count_distinct: "number of different values", none: "value" };
 
 export function explain(w: Worksheet): Explanation {
-  const x = w.x?.field;
-  const y = w.y?.field;
-  const color = w.color?.field;
-  const measure = w.y ? aggLabel(w.y).toLowerCase() : "the number of rows";
+  // Plain names, matching the chart's own titles ("hours studied", not hours_studied).
+  const x = w.x ? displayName(w.x.field) : undefined;
+  const y = w.y ? displayName(w.y.field) : undefined;
+  const color = w.color ? displayName(w.color.field) : undefined;
+  const measure = w.y ? humaniseLabel(aggLabel(w.y), [w.y.field]).toLowerCase() : "the number of rows";
   const shows: string[] = [];
   const cannot: string[] = [];
   const checks: string[] = [];

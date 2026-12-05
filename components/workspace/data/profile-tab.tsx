@@ -119,10 +119,6 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
         ) : numeric ? (
           <>
             <Histogram bins={dist?.hist ?? null} lo={typeof p.min === "number" ? p.min : Number(p.min)} hi={typeof p.max === "number" ? p.max : Number(p.max)} name={p.name} />
-            <div className="mt-1 flex justify-between font-mono text-caption text-body">
-              <span>{fmt(p.min)}</span>
-              <span>{fmt(p.max)}</span>
-            </div>
           </>
         ) : (
           <TopValues rows={dist?.top ?? null} total={p.rows} />
@@ -164,25 +160,46 @@ function Histogram({ bins, lo, hi, name }: { bins: number[] | null; lo: number; 
   if (!bins) return <div className="h-16 animate-pulse rounded-sm bg-canvas-soft-2" />;
   const max = Math.max(1, ...bins);
   const w = Number.isFinite(lo) && Number.isFinite(hi) && hi > lo ? (hi - lo) / bins.length : null;
-  const range = (i: number) => (w === null ? `Bin ${i + 1}` : `${fmt(lo + i * w)} to ${fmt(lo + (i + 1) * w)}`);
+  const range = (i: number) => (w === null ? `All values (${fmt(lo)})` : `${fmt(lo + i * w)} to ${fmt(lo + (i + 1) * w)}`);
+  const shown = bins.map((n, i) => ({ n, i })).filter((b) => b.n > 0 || w !== null);
   return (
     <>
-      <div className="flex h-16 items-end gap-px" aria-hidden>
+      {/* The scale: the tallest bar's row count, so heights can be read as numbers. */}
+      <div className="mb-1 flex justify-between font-mono text-caption text-body">
+        <span>Rows per range</span>
+        <span className="tabular">tallest {max.toLocaleString()}</span>
+      </div>
+      <div className="flex h-16 items-end gap-px border-b border-hairline-strong" aria-hidden>
         {bins.map((n, i) => (
           <div key={i} className="flex-1 rounded-t-[2px] bg-link/80 hover:bg-link" style={{ height: `${(n / max) * 100}%` }} title={`${range(i)}: ${n.toLocaleString()} rows`} />
         ))}
       </div>
-      <table className="sr-only">
-        <caption>Histogram of {name}: rows in each of {bins.length} equal-width ranges</caption>
-        <tbody>
-          {bins.map((n, i) => (
-            <tr key={i}>
-              <th scope="row">{range(i)}</th>
-              <td>{n} rows</td>
+      <div className="mt-1 flex justify-between font-mono text-caption text-body">
+        <span>{fmt(lo)}</span>
+        <span>{fmt(hi)}</span>
+      </div>
+      <details className="mt-2 text-caption text-body">
+        <summary className="-mx-1 inline-flex min-h-6 cursor-pointer items-center rounded-xs px-1 hover:bg-canvas-soft-2 hover:text-ink pointer-coarse:min-h-11">
+          {w === null ? "Show the value" : `Show the ${bins.length} ranges`}
+        </summary>
+        <table className="mt-1 w-full">
+          <caption className="sr-only">Histogram of {name}: rows in each of {bins.length} equal-width ranges</caption>
+          <thead>
+            <tr className="text-left">
+              <th scope="col" className="py-0.5 font-normal">Range</th>
+              <th scope="col" className="py-0.5 text-right font-normal">Rows</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="tabular font-mono">
+            {shown.map(({ n, i }) => (
+              <tr key={i} className="border-t border-hairline/70">
+                <th scope="row" className="py-0.5 text-left font-normal">{range(i)}</th>
+                <td className="py-0.5 text-right text-ink">{n.toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </>
   );
 }

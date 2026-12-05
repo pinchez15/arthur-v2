@@ -40,4 +40,15 @@ describe("group counts and blanks", () => {
     expect(blanksLeftOut(v2)).toBe(4);
     expect(v2.filter((r) => r.kind === "box").map((r) => r.x).sort()).toEqual(["Bio", "Math"]);
   });
+
+  it("box plot keeps a blank category group when blanks are shown, and drops it when hidden", async () => {
+    const withBlankGroup = `${data} UNION ALL SELECT NULL, 3 UNION ALL SELECT NULL, 5 UNION ALL SELECT NULL, NULL`;
+    const shown = ws("boxplot", "none");
+    const v = rowsToObjects(await db.query(compileChart({ worksheet: shown, datasetSql: withBlankGroup, columns, calcFields: [] }).sql));
+    const blank = v.find((r) => r.kind === "box" && r.x === null)!;
+    expect(blank).toMatchObject({ n: 2, med: 4, nb: 1 });
+    const hidden = { ...shown, format: { ...shown.format, nulls: "hide" as const } };
+    const v2 = rowsToObjects(await db.query(compileChart({ worksheet: hidden, datasetSql: withBlankGroup, columns, calcFields: [] }).sql));
+    expect(v2.some((r) => r.x === null)).toBe(false);
+  });
 });
