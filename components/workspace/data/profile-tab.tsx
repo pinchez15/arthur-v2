@@ -1,10 +1,8 @@
 "use client";
 import { useMemo } from "react";
-import { motion } from "motion/react";
 import { Info, TriangleAlert, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSql } from "@/lib/client/use-query";
 import { distributionsSql, issuesFor, parseDistributions, parseProfile, profileSql, type ColumnProfile, type ProfileIssue } from "@/lib/analysis/profile";
 import type { CompiledDataset } from "@/lib/query/pipeline";
@@ -51,9 +49,7 @@ export function ProfileTab({ datasetId, compiled }: { datasetId: string; compile
       </div>
       <div className="grid gap-3 px-6 pb-8 sm:grid-cols-2 xl:grid-cols-3">
         {profile.columns.map((c, i) => (
-          <motion.div key={c.name} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.02, 0.3) }}>
-            <ColumnCard datasetId={datasetId} dist={dists?.get(c.name) ?? null} p={c} rawType={compiled.columns[i]?.rawType} issues={issues.filter((x) => x.column === c.name)} />
-          </motion.div>
+          <ColumnCard key={c.name} datasetId={datasetId} dist={dists?.get(c.name) ?? null} p={c} rawType={compiled.columns[i]?.rawType} issues={issues.filter((x) => x.column === c.name)} />
         ))}
       </div>
     </div>
@@ -102,7 +98,7 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
       </header>
       <div className="grid grid-cols-3 gap-2 px-4 pt-3 text-caption">
         <Mini label="Blank" value={`${p.nulls.toLocaleString()}`} sub={p.nulls ? `${Math.round(nullPct * 1000) / 10}%` : undefined} />
-        <Mini label="Distinct" value={`~${p.distinct.toLocaleString()}`} />
+        <Mini label="Distinct (est.)" value={p.distinct.toLocaleString()} title="Estimated with a fast approximate count; exact for small columns." />
         {numeric && p.distinct > 12 ? (
           <Mini label="Mean" value={fmt(p.mean)} />
         ) : numeric ? (
@@ -120,7 +116,7 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
       <div className="flex-1 px-4 py-3">
         {numeric ? (
           <>
-            <Histogram bins={dist?.hist ?? null} />
+            <Histogram bins={dist?.hist ?? null} lo={typeof p.min === "number" ? p.min : Number(p.min)} hi={typeof p.max === "number" ? p.max : Number(p.max)} name={p.name} />
             <div className="mt-1 flex justify-between font-mono text-caption text-body">
               <span>{fmt(p.min)}</span>
               <span>{fmt(p.max)}</span>
@@ -137,14 +133,9 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
               <span className={cn("mt-1 size-1.5 shrink-0 rounded-full", i.severity === "warn" ? "bg-warning" : "bg-hairline-strong")} />
               <span className="flex-1 text-body">{i.message}</span>
               {i.fix && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" onClick={() => fix(i)} aria-label={`Fix: ${i.message}`}>
-                      <Wand2 />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Open a fix in Prepare</TooltipContent>
-                </Tooltip>
+                <Button variant="secondary" size="sm" className="h-6 shrink-0 px-2 text-caption" onClick={() => fix(i)} aria-label={`Fix in Prepare: ${i.message}`} title="Opens a pre-filled step in Prepare. Nothing changes until you apply it.">
+                  <Wand2 className="size-3" /> Fix
+                </Button>
               )}
             </li>
           ))}
@@ -154,9 +145,9 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
   );
 }
 
-function Mini({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+function Mini({ label, value, sub, title }: { label: string; value: string | number; sub?: string; title?: string }) {
   return (
-    <div>
+    <div title={title}>
       <p className="text-body">{label}</p>
       <p className="tabular truncate font-mono text-ink">
         {value}
@@ -166,28 +157,49 @@ function Mini({ label, value, sub }: { label: string; value: string | number; su
   );
 }
 
-function Histogram({ bins }: { bins: number[] | null }) {
+/** Equal-width bins from the column's min to max. Each bar names its range; a table carries the same for screen readers. */
+function Histogram({ bins, lo, hi, name }: { bins: number[] | null; lo: number; hi: number; name: string }) {
   if (!bins) return <div className="h-16 animate-pulse rounded-sm bg-canvas-soft-2" />;
   const max = Math.max(1, ...bins);
+  const w = Number.isFinite(lo) && Number.isFinite(hi) && hi > lo ? (hi - lo) / bins.length : null;
+  const range = (i: number) => (w === null ? `Bin ${i + 1}` : `${fmt(lo + i * w)} to ${fmt(lo + (i + 1) * w)}`);
   return (
-    <div className="flex h-16 items-end gap-px" role="img" aria-label="Distribution of values">
-      {bins.map((n, i) => (
-        <motion.div key={i} className="flex-1 rounded-t-[2px] bg-link/80" initial={{ height: 0 }} animate={{ height: `${(n / max) * 100}%` }} transition={{ delay: i * 0.01 }} />
-      ))}
-    </div>
+    <>
+      <div className="flex h-16 items-end gap-px" aria-hidden>
+        {bins.map((n, i) => (
+          <div key={i} className="flex-1 rounded-t-[2px] bg-link/80 hover:bg-link" style={{ height: `${(n / max) * 100}%` }} title={`${range(i)}: ${n.toLocaleString()} rows`} />
+        ))}
+      </div>
+      <table className="sr-only">
+        <caption>Histogram of {name}: rows in each of {bins.length} equal-width ranges</caption>
+        <tbody>
+          {bins.map((n, i) => (
+            <tr key={i}>
+              <th scope="row">{range(i)}</th>
+              <td>{n} rows</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
 function TopValues({ rows, total }: { rows: { value: string | null; n: number }[] | null; total: number }) {
   if (!rows) return <div className="h-24 animate-pulse rounded-sm bg-canvas-soft-2" />;
   return (
-    <ul className="grid gap-1.5">
+    <>
+    <p className="mb-1.5 flex justify-between text-caption text-body">
+      <span>Most common values</span>
+      <span>Rows</span>
+    </p>
+    <ul className="grid gap-1.5" aria-label="Most common values and their row counts">
       {rows.map(({ value: v, n }, i) => {
         const share = Number(n) / Math.max(1, total);
         return (
           <li key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 text-caption">
             <div className="relative h-5 overflow-hidden rounded-xs bg-canvas-soft-2">
-              <motion.div className="absolute inset-y-0 left-0 bg-link-bg-soft" initial={{ width: 0 }} animate={{ width: `${share * 100}%` }} />
+              <div className="absolute inset-y-0 left-0 bg-link-bg-soft" style={{ width: `${share * 100}%` }} />
               <span className={cn("relative block truncate px-1.5 leading-5", v === null ? "font-mono text-body" : "text-ink")}>{v === null ? "blank" : String(v) === "" ? "(empty)" : <ValueText value={String(v)} />}</span>
             </div>
             <span className="tabular w-12 text-right font-mono text-body">{Number(n).toLocaleString()}</span>
@@ -195,5 +207,6 @@ function TopValues({ rows, total }: { rows: { value: string | null; n: number }[
         );
       })}
     </ul>
+    </>
   );
 }

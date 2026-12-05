@@ -1,0 +1,39 @@
+// Charts must say how many blank values a summary left out, and how many rows sit behind each mark.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NativeEngine } from "@/lib/engine/native";
+import { rowsToObjects } from "@/lib/engine/result";
+import { blanksLeftOut, compileChart, methodLine } from "./chart";
+import type { Worksheet } from "@/lib/model/schema";
+
+let db: NativeEngine;
+beforeAll(async () => {
+  db = await NativeEngine.open();
+});
+afterAll(() => db.close?.());
+
+const data = "SELECT * FROM (VALUES ('Math', 10.0), ('Math', NULL), ('Math', 6.0), ('Bio', NULL), ('Bio', 4.0), ('Bio', 4.0)) t(major, hours_studied)";
+const columns = [{ name: "major", type: "VARCHAR" as const }, { name: "hours_studied", type: "DOUBLE" as const }];
+const ws = (chart: Worksheet["chart"], agg: "avg" | "none") =>
+  ({
+    id: "w", name: "w", datasetId: "d", chart, detail: [], filters: [], createdAt: 0, updatedAt: 0,
+    x: { field: "major", agg: "none", timeUnit: "none" }, y: { field: "hours_studied", agg, timeUnit: "none" },
+    format: { sort: "none", numberFormat: "auto", palette: "categorical", showLabels: false, nulls: "show" },
+  }) as Worksheet;
+
+describe("group counts and blanks", () => {
+  it("bar: n and blanks per group, plain labels", async () => {
+    const q = compileChart({ worksheet: ws("bar", "avg"), datasetSql: data, columns, calcFields: [] });
+    const v = rowsToObjects(await db.query(q.sql));
+    const math = v.find((r) => r.x === "Math")!;
+    expect([Number(math.n), Number(math.nb), Number(math.y)]).toEqual([2, 1, 8]);
+    expect(blanksLeftOut(v)).toBe(2);
+    expect(q.labels.title).toBe("Average hours studied by major");
+    expect(q.labels.yTitle).toBe("Average hours studied");
+    expect(methodLine(q.labels, v)).toMatch(/2 blank values left out$/);
+  });
+  it("box plot: blanks per group, outliers not double counted", async () => {
+    const q = compileChart({ worksheet: ws("boxplot", "none"), datasetSql: data, columns, calcFields: [] });
+    const v = rowsToObjects(await db.query(q.sql));
+    expect(blanksLeftOut(v)).toBe(2);
+  });
+});

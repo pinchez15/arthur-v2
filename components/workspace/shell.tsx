@@ -81,6 +81,7 @@ function NavItem({ active, onClick, icon: Icon, children, meta }: { active: bool
   return (
     <button
       onClick={onClick}
+      title={typeof children === "string" ? children : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
         "group relative flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-body-sm transition-colors duration-100",

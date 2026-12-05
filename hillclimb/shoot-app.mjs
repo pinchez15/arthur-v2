@@ -45,8 +45,8 @@ try {
   await shot("workspace-first-run");
 
   // Import the messy survey through the real file picker path.
-  await page.getByRole("button", { name: "Choose a file" }).click();
-  await page.locator('input[type="file"]').setInputFiles(path.resolve(import.meta.dirname, "../public/samples/course_survey.csv"));
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose a file" }).click()]);
+  await chooser.setFiles(path.resolve(import.meta.dirname, "../public/samples/course_survey.csv"));
   await page.getByText("Check each column").waitFor({ timeout: 30000 });
   await shot("import-preview");
   await page.getByRole("button", { name: "Import", exact: true }).click();
@@ -79,13 +79,15 @@ try {
   await shot("sheet-bar");
   await page.getByRole("radio", { name: "Box plot" }).click();
   await settle(3000);
-  await page.locator("#ws-notes").fill("Spread of exam scores is similar across majors; medians differ by a few points.");
+  await page.locator("#ws-notes").fill("Median study hours range from about 7 to 11 across majors, but some groups are small, so I wouldn't rank majors from this alone.");
   await shot("sheet-box");
   await page.getByRole("button", { name: /Add to story/ }).click();
   await nav(/Story outline/).click();
   await settle(2500);
   await shot("story");
   await nav(/^Export$/).click();
+  await page.locator('img[alt^="Preview of the exported image"]').waitFor({ timeout: 30000 }).catch(() => console.log("export preview did not render"));
+  await settle(500);
   await shot("export");
   await nav(/Overview/).click();
   await shot("overview");

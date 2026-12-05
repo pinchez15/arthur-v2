@@ -1,37 +1,44 @@
 "use client";
-import { useRef, useState } from "react";
-import { motion } from "motion/react";
-import { Cloud, FileUp, Loader2, ShieldCheck, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { Cloud, Loader2, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useWorkspace } from "@/lib/store/workspace";
-import { formatOf } from "@/lib/engine/ingest";
 import { abortUpload, completeUpload, planUpload, sendParts, startUpload, waitForJob, type UploadPlan } from "@/lib/client/upload";
 import { loadServerProject } from "@/lib/client/server";
 import { formatBytes } from "@/lib/utils";
+import type { ReviewedFile } from "./add-data-view";
 
-type Phase = { kind: "pick" } | { kind: "consent"; file: File; destination: string; retentionDays: number; quotaLeft: number; maxBytes: number } | { kind: "uploading"; file: File; plan: UploadPlan; sent: number } | { kind: "processing"; file: File; status: string };
+type Phase = { kind: "planning" } | { kind: "consent"; file: File; destination: string; retentionDays: number; quotaLeft: number; maxBytes: number } | { kind: "uploading"; file: File; plan: UploadPlan; sent: number } | { kind: "processing"; file: File; status: string };
 
-export function ServerUpload() {
+/** Consent, upload and server processing for a file the student has already previewed and configured. */
+export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onBack: () => void }) {
   const project = useWorkspace((s) => s.project)!;
   const setProject = useWorkspace((s) => s.setProject);
   const setView = useWorkspace((s) => s.setView);
   const bumpData = useWorkspace((s) => s.bumpData);
-  const [phase, setPhase] = useState<Phase>({ kind: "pick" });
+  const [phase, setPhase] = useState<Phase>({ kind: "planning" });
   const [agreed, setAgreed] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const reduceMotion = useReducedMotion();
 
-  const choose = async (file: File) => {
-    if (!formatOf(file.name)) return toast.error("Use CSV, TSV, Excel (.xlsx), Parquet or JSON.");
-    try {
-      const p = await planUpload(project.id, file);
-      setAgreed(false);
-      setPhase({ kind: "consent", file, ...p });
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    planUpload(project.id, reviewed.file).then(
+      (p) => !cancelled && (setAgreed(false), setPhase({ kind: "consent", file: reviewed.file, ...p })),
+      (e) => {
+        if (cancelled) return;
+        toast.error(e instanceof Error ? e.message : String(e));
+        onBack();
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewed]);
 
   const upload = async () => {
     if (phase.kind !== "consent") return;
@@ -39,7 +46,7 @@ export function ServerUpload() {
     abort.current = new AbortController();
     let plan: UploadPlan | null = null;
     try {
-      plan = await startUpload(project.id, file, { destination: phase.destination, size: file.size, retentionDays: phase.retentionDays, fileName: file.name, acceptedAt: Date.now() }, { format: formatOf(file.name)!, header: true, types: {}, nullValues: ["NA", "N/A"] }, file.name.replace(/\.[^.]+$/, ""));
+      plan = await startUpload(project.id, file, { destination: phase.destination, size: file.size, retentionDays: phase.retentionDays, fileName: file.name, acceptedAt: Date.now() }, reviewed.options, reviewed.name);
       const p = plan;
       setPhase({ kind: "uploading", file, plan: p, sent: 0 });
       await sendParts(p, file, (sent) => setPhase({ kind: "uploading", file, plan: p, sent }), abort.current.signal);
@@ -51,14 +58,13 @@ export function ServerUpload() {
       if (fresh) setProject(fresh.project);
       bumpData();
       const ds = fresh?.project.datasets.find((d) => d.base.kind === "source" && d.base.sourceId === p.sourceId);
-      toast.success(`${file.name} is ready`);
       if (ds) setView({ kind: "data", datasetId: ds.id, tab: "profile" });
     } catch (e) {
       if (abort.current?.signal.aborted) {
         if (plan) await abortUpload(plan.uploadId).catch(() => {});
         toast("Upload cancelled. Nothing was kept.");
       } else toast.error(e instanceof Error ? e.message : String(e), { duration: 10000 });
-      setPhase({ kind: "pick" });
+      onBack();
     }
   };
 
@@ -66,16 +72,13 @@ export function ServerUpload() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[640px] px-8 py-10">
         <p className="eyebrow">Add data · Server project</p>
-        <h1 className="mt-2 text-display-lg">Upload a file.</h1>
+        <h1 className="mt-2 text-display-lg">Confirm the upload.</h1>
         <p className="mt-2 text-body-sm text-body">Nothing is sent until you review where it goes and confirm.</p>
 
-        {phase.kind === "pick" && (
-          <label className="mt-8 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-lg bg-canvas px-6 py-14 text-center shadow-[inset_0_0_0_1px_var(--color-hairline-strong)] hover:shadow-[inset_0_0_0_1px_var(--color-ink)]">
-            <FileUp className="size-5" />
-            <span className="text-body-md font-medium">Choose a file to review</span>
-            <span className="font-mono text-caption text-body">CSV · TSV · XLSX · Parquet · JSON</span>
-            <input type="file" className="sr-only" onChange={(e) => e.target.files?.[0] && choose(e.target.files[0])} />
-          </label>
+        {phase.kind === "planning" && (
+          <p className="mt-8 flex items-center gap-2 text-body-sm text-body" role="status">
+            <Loader2 className="size-4 animate-spin" /> Checking your space and limits…
+          </p>
         )}
 
         {phase.kind === "consent" && (
@@ -108,8 +111,8 @@ export function ServerUpload() {
               </label>
             )}
             <div className="flex justify-end gap-2 border-t border-hairline px-6 py-4">
-              <Button variant="ghost" onClick={() => setPhase({ kind: "pick" })}>
-                Cancel
+              <Button variant="ghost" onClick={onBack}>
+                Back to the preview
               </Button>
               <Button variant="primary" disabled={!agreed} onClick={upload}>
                 <Cloud /> Upload {formatBytes(phase.file.size)}
@@ -130,7 +133,7 @@ export function ServerUpload() {
               {phase.kind === "uploading" ? (
                 <motion.div className="h-full bg-link" animate={{ width: `${(phase.sent / phase.file.size) * 100}%` }} />
               ) : (
-                <motion.div className="h-full w-1/3 bg-link" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.2 }} />
+reduceMotion ? <div className="h-full w-full bg-link/40" /> : <motion.div className="h-full w-1/3 bg-link" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.2 }} />
               )}
             </div>
             <p className="mt-2 flex items-center gap-2 font-mono text-caption text-body">

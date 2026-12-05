@@ -74,7 +74,7 @@ export function DataView({ datasetId, tab }: { datasetId: string; tab: Tab }) {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Button variant="primary" size="sm" onClick={() => addWorksheet({ datasetId })}>
+          <Button variant={tab === "profile" ? "primary" : "secondary"} size="sm" onClick={() => addWorksheet({ datasetId })}>
             <BarChart3 /> Chart this
           </Button>
         </div>

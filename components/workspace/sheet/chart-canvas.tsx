@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
+import { animate } from "motion/react";
 import type { View } from "vega";
 import type { Worksheet } from "@/lib/model/schema";
 import { buildSpec, renderChart } from "@/lib/chart/render";
@@ -20,9 +21,33 @@ export function ChartCanvas({ w, chart, className, onUnmatched }: { w: Worksheet
       try {
         const built = await buildSpec(chart.query!, w, chart.values!);
         if (cancelled) return;
-        view.current?.finalize();
-        el.innerHTML = "";
-        view.current = await renderChart(el, built);
+        // Render the new chart in a fresh layer under the old one, then crossfade (150 ms), so the
+        // canvas never flashes empty when the chart type or data changes.
+        const next = document.createElement("div");
+        next.className = "absolute inset-0 opacity-0";
+        el.appendChild(next);
+        const nextView = await renderChart(next, built);
+        if (cancelled) {
+          nextView.finalize();
+          next.remove();
+          return;
+        }
+        const prev = [...el.children].filter((c) => c !== next) as HTMLElement[];
+        const prevView = view.current;
+        view.current = nextView;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prev.length === 0;
+        const finish = () => {
+          prevView?.finalize();
+          prev.forEach((c) => c.remove());
+        };
+        if (reduce) {
+          next.style.opacity = "1";
+          finish();
+        } else {
+          const t = { duration: 0.15, ease: "easeOut" } as const;
+          prev.forEach((c) => void animate(c, { opacity: 0 }, t));
+          void animate(next, { opacity: 1 }, t).then(finish);
+        }
         onUnmatched?.(built.unmatched);
         setRenderError(null);
       } catch (e) {

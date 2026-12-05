@@ -10,7 +10,7 @@ const bars = [
 export function HeroChart() {
   const max = 6000;
   return (
-    <div className="overflow-hidden rounded-lg bg-canvas text-left shadow-5">
+    <div className="hairline-over overflow-hidden rounded-lg bg-canvas text-left shadow-5">
       <div className="flex items-center justify-between border-b border-hairline px-5 py-3">
         <div className="flex items-center gap-2">
           <span className="size-2 rounded-full bg-hairline-strong" />
@@ -23,8 +23,13 @@ export function HeroChart() {
       <div className="grid md:grid-cols-[1fr_260px]">
         <div className="p-6">
           <p className="text-body-sm font-medium text-ink">Average body mass by species</p>
-          <p className="mt-0.5 font-mono text-caption text-body">AVG(body_mass_g) · 2 blank rows left out</p>
-          <div className="mt-6 grid gap-3" role="img" aria-label="Bar chart: Gentoo penguins average 5,076 g, Chinstrap 3,733 g, Adelie 3,706 g">
+          <p className="mt-0.5 font-mono text-caption text-body">Average body mass (g) by species · 2 blank values left out</p>
+          <div className="mt-5 grid grid-cols-[84px_1fr_56px] gap-3 text-caption text-body">
+            <span className="font-medium">Species</span>
+            <span />
+            <span className="text-right">Mean (g)</span>
+          </div>
+          <div className="mt-2 grid gap-3" role="img" aria-label="Bar chart: Gentoo penguins average 5,076 g, Chinstrap 3,733 g, Adelie 3,706 g">
             {bars.map((b) => (
               <div key={b.label} className="grid grid-cols-[84px_1fr_56px] items-center gap-3">
                 <span className="text-body-sm text-body">{b.label}</span>
@@ -43,6 +48,10 @@ export function HeroChart() {
               <span>6,000</span>
             </div>
           </div>
+          <p className="mt-1.5 grid grid-cols-[84px_1fr_56px] gap-3 text-caption text-body">
+            <span />
+            <span className="text-center">Average body mass (g)</span>
+          </p>
         </div>
         <div className="border-t border-hairline bg-canvas-soft p-5 md:border-l md:border-t-0">
           <p className="eyebrow">What this chart shows</p>

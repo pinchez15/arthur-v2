@@ -9,7 +9,7 @@ export function ValueText({ value }: { value: string }) {
       &ldquo;
       {parts.map((p, i) =>
         /^[ \t]+$/.test(p) && (i === 0 || i === parts.length - 1 || p.length > 1 || p === "\t") ? (
-          <span key={i} className="text-mute" aria-label={`${p.length} ${p === "\t" ? "tab" : p.length === 1 ? "space" : "spaces"}`}>
+          <span key={i} className="text-body" aria-label={`${p.length} ${p === "\t" ? "tab" : p.length === 1 ? "space" : "spaces"}`}>
             {p.replace(/ /g, "·").replace(/\t/g, "→")}
           </span>
         ) : (

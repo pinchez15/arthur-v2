@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { onRadioKeys, radioTabIndex } from "@/lib/client/radio-keys";
 
 export interface NewProjectInput {
   name: string;
@@ -38,7 +39,7 @@ export function NewProjectDialog({
   };
   const options = [
     { id: "local" as const, icon: Laptop, title: "On this device", body: "Runs in your browser. Nothing is uploaded and no account is needed. Best for files up to about 1 GB.", tag: "Recommended" },
-    { id: "server" as const, icon: Cloud, title: "On Arthur's servers", body: "For larger files. Needs a personal account; you'll confirm before any file uploads.", tag: serverAvailable ? undefined : "Sign in required" },
+    { id: "server" as const, icon: Cloud, title: "On Arthur's servers", body: "For larger files. Needs a personal account; you'll confirm before any file uploads.", tag: serverAvailable ? undefined : serverReason?.toLowerCase().includes("sign in") ? "Sign in required" : "Unavailable" },
   ];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -53,8 +54,8 @@ export function NewProjectDialog({
             <Input id="project-name" autoFocus placeholder="e.g. STAT 101 — Lab 3" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
           </div>
           <fieldset className="grid gap-2">
-            <legend className="mb-1.5 text-body-sm font-medium">Where should your data be processed?</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <legend id="mode-legend" className="mb-1.5 text-body-sm font-medium">Where should your data be processed?</legend>
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="mode-legend" onKeyDown={onRadioKeys}>
               {options.map((o) => {
                 const disabled = o.id === "server" && !serverAvailable;
                 const selected = mode === o.id;
@@ -64,6 +65,7 @@ export function NewProjectDialog({
                     type="button"
                     role="radio"
                     aria-checked={selected}
+                    tabIndex={radioTabIndex(selected)}
                     disabled={disabled}
                     onClick={() => setMode(o.id)}
                     className={cn(

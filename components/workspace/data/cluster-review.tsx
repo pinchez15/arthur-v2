@@ -33,12 +33,13 @@ export function ClusterReview({ datasetId, columns, initialColumn, onChange }: {
   return (
     <>
       <div className="grid gap-1.5">
-        <Label>Column</Label>
-        <Select value={column} onValueChange={setColumn} options={columns.filter((c) => c.type === "VARCHAR").map((c) => ({ value: c.name, label: c.name, hint: TYPE_LABEL[c.type] }))} />
+        <Label htmlFor="cl-column">Column</Label>
+        <Select id="cl-column" value={column} onValueChange={setColumn} options={columns.filter((c) => c.type === "VARCHAR").map((c) => ({ value: c.name, label: c.name, hint: TYPE_LABEL[c.type] }))} />
       </div>
       <div className="grid gap-1.5">
-        <Label>Find values that differ by</Label>
+        <Label htmlFor="cl-method">Find values that differ by</Label>
         <Select
+          id="cl-method"
           value={method}
           onValueChange={(m) => setMethod(m as ClusterMethod)}
           options={[
@@ -72,7 +73,7 @@ export function ClusterReview({ datasetId, columns, initialColumn, onChange }: {
               </label>
               <div className="mt-2 flex items-center gap-2 pl-6">
                 <span className="shrink-0 whitespace-nowrap text-caption text-body">Keep as</span>
-                <Input className="h-7 font-mono text-caption" value={s.to} onChange={(e) => setPicked((p) => ({ ...p, [c.key]: { ...s, to: e.target.value } }))} aria-label="Merged value" />
+                <Input className="h-7 font-mono text-caption" value={s.to} onChange={(e) => setPicked((p) => ({ ...p, [c.key]: { ...s, to: e.target.value } }))} aria-label={`Keep ${c.values.map((v) => `“${v.trim()}”`).join(", ")} as`} />
                 <span className="tabular shrink-0 font-mono text-caption text-body">{c.total.toLocaleString()} rows</span>
               </div>
             </div>

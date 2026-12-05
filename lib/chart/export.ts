@@ -60,41 +60,51 @@ export function fileNameFor(w: Worksheet, ext: string) {
   return `${base}.${ext}`;
 }
 
-const FOOT_FONT = "13px 'Geist Variable', Geist, system-ui, sans-serif";
-const FOOT_LINE = 20;
+/**
+ * Text scale for an exported image. Chart text is set for an ~800 px wide screen; a 1600 px slide
+ * needs twice that to read the same once it's shrunk onto a projected slide or a page.
+ */
+export const textScale = (width: number) => Math.min(2, Math.max(1.15, width / 800));
 
-/** Adds footer lines under a rendered PNG. */
-export async function withFooterPng(png: Blob, lines: string[], scale: number): Promise<Blob> {
+const FOOT_FAMILY = "'Geist Variable', Geist, system-ui, sans-serif";
+const FOOT = (t: number) => ({ font: 13 * t, line: 20 * t, pad: 16 * t });
+
+/** Pixels the footer adds under the chart (at 1× pixel ratio); the chart is drawn shorter by exactly this much. */
+export const footerHeight = (lines: string[], t = 1) => (lines.length ? Math.round(FOOT(t).pad + lines.length * FOOT(t).line) : 0);
+
+export async function withFooterPng(png: Blob, lines: string[], scale: number, t = 1): Promise<Blob> {
   if (!lines.length) return png;
   const img = await createImageBitmap(png);
-  const pad = 16 * scale;
-  const h = img.height + pad + lines.length * FOOT_LINE * scale;
+  const f = FOOT(t);
+  const h = img.height + footerHeight(lines, t) * scale;
   const canvas = new OffscreenCanvas(img.width, h);
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, img.width, h);
   ctx.drawImage(img, 0, 0);
+  const pad = f.pad * scale;
   ctx.fillStyle = "#e5e5e5";
-  ctx.fillRect(pad, img.height + pad / 2, img.width - pad * 2, scale);
+  ctx.fillRect(pad, img.height + pad / 2, img.width - pad * 2, Math.max(1, scale * t));
   ctx.fillStyle = "#4d4d4d";
-  ctx.font = FOOT_FONT.replace("13px", `${13 * scale}px`);
+  ctx.font = `${f.font * scale}px ${FOOT_FAMILY}`;
   ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, pad, img.height + pad + i * FOOT_LINE * scale, img.width - pad * 2));
+  lines.forEach((l, i) => ctx.fillText(l, pad, img.height + pad + i * f.line * scale, img.width - pad * 2));
   return canvas.convertToBlob({ type: "image/png" });
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Adds footer lines under a rendered SVG by extending its viewport. */
-export function withFooterSvg(svg: string, lines: string[]): string {
+export function withFooterSvg(svg: string, lines: string[], t = 1): string {
   if (!lines.length) return svg;
   const m = svg.match(/<svg[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"/);
   if (!m) return svg;
   const w = Number(m[1]);
   const h = Number(m[2]);
-  const nh = h + 16 + lines.length * FOOT_LINE;
-  const foot = `<g class="arthur-footer"><rect x="16" y="${h + 7}" width="${w - 32}" height="1" fill="#e5e5e5"/>${lines
-    .map((l, i) => `<text x="16" y="${h + 16 + i * FOOT_LINE + 13}" font-family="Geist, system-ui, sans-serif" font-size="13" fill="#4d4d4d">${esc(l)}</text>`)
+  const f = FOOT(t);
+  const nh = h + footerHeight(lines, t);
+  const foot = `<g class="arthur-footer"><rect x="${f.pad}" y="${h + f.pad / 2 - 1}" width="${w - f.pad * 2}" height="${t}" fill="#e5e5e5"/>${lines
+    .map((l, i) => `<text x="${f.pad}" y="${h + f.pad + i * f.line + f.font}" font-family="Geist, system-ui, sans-serif" font-size="${f.font}" fill="#4d4d4d">${esc(l)}</text>`)
     .join("")}</g>`;
   return svg
     .replace(/(<svg[^>]*\bheight=")([\d.]+)(")/, `$1${nh}$3`)
@@ -103,23 +113,30 @@ export function withFooterSvg(svg: string, lines: string[]): string {
 }
 
 /** A table chart as SVG (tables are HTML on screen). */
-export function tableSvg(title: string, cols: { key: string; title: string; numeric: boolean }[], rows: Record<string, unknown>[], width: number): string {
-  const shown = rows.slice(0, 40);
-  const rowH = 26;
-  const colW = (width - 32) / Math.max(1, cols.length);
-  const height = 56 + (shown.length + 1) * rowH + (rows.length > shown.length ? 24 : 0) + 8;
+/** A table chart as SVG at exactly width × height (tables are HTML on screen); rows that don't fit are counted. */
+export function tableSvg(title: string, cols: { key: string; title: string; numeric: boolean }[], rows: Record<string, unknown>[], width: number, height: number, t = 1): string {
+  const pad = 16 * t;
+  const rowH = 26 * t;
+  const head = 56 * t;
+  const moreH = 24 * t;
+  const fit = Math.max(0, Math.floor((height - head - rowH - 8 * t) / rowH));
+  const shown = rows.length > fit ? rows.slice(0, Math.max(0, Math.floor((height - head - rowH - moreH - 8 * t) / rowH))) : rows;
+  const colW = (width - pad * 2) / Math.max(1, cols.length);
+  const maxChars = Math.max(4, Math.floor(colW / (7.5 * t)));
   const cell = (v: unknown) => (v == null ? "blank" : typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 4 }) : String(v));
-  const text = (x: number, y: number, s: string, o: { anchor?: string; weight?: number; mono?: boolean; color?: string } = {}) =>
-    `<text x="${x}" y="${y}" text-anchor="${o.anchor ?? "start"}" font-family="${o.mono ? "Geist Mono, monospace" : "Geist, system-ui, sans-serif"}" font-size="${o.mono ? 12 : 13}" font-weight="${o.weight ?? 400}" fill="${o.color ?? "#171717"}">${esc(s.slice(0, 48))}</text>`;
-  let body = text(16, 30, title, { weight: 600 }).replace('font-size="13"', 'font-size="16"');
-  cols.forEach((c, i) => (body += text(c.numeric ? 16 + (i + 1) * colW - 8 : 16 + i * colW + 8, 56 + 17, c.title, { anchor: c.numeric ? "end" : "start", mono: true, color: "#4d4d4d" })));
-  body += `<rect x="16" y="${56 + rowH}" width="${width - 32}" height="1" fill="#e5e5e5"/>`;
+  const clip = (s: string) => (s.length > maxChars ? `${s.slice(0, maxChars - 1)}…` : s);
+  const text = (x: number, y: number, s: string, o: { anchor?: string; weight?: number; mono?: boolean; color?: string; size?: number } = {}) =>
+    `<text x="${x}" y="${y}" text-anchor="${o.anchor ?? "start"}" font-family="${o.mono ? "Geist Mono, monospace" : "Geist, system-ui, sans-serif"}" font-size="${o.size ?? (o.mono ? 12 : 13) * t}" font-weight="${o.weight ?? 400}" fill="${o.color ?? "#171717"}">${esc(s)}</text>`;
+  let body = text(pad, 30 * t, title, { weight: 600, size: 16 * t });
+  const x = (c: { numeric: boolean }, i: number) => (c.numeric ? pad + (i + 1) * colW - 8 * t : pad + i * colW + 8 * t);
+  cols.forEach((c, i) => (body += text(x(c, i), head + 17 * t, clip(c.title), { anchor: c.numeric ? "end" : "start", mono: true, color: "#4d4d4d" })));
+  body += `<rect x="${pad}" y="${head + rowH}" width="${width - pad * 2}" height="${t}" fill="#e5e5e5"/>`;
   shown.forEach((r, j) => {
-    const y = 56 + (j + 1) * rowH;
-    cols.forEach((c, i) => (body += text(c.numeric ? 16 + (i + 1) * colW - 8 : 16 + i * colW + 8, y + 17, cell(r[c.key]), { anchor: c.numeric ? "end" : "start", mono: c.numeric })));
-    body += `<rect x="16" y="${y + rowH}" width="${width - 32}" height="1" fill="#f0f0f0"/>`;
+    const y = head + (j + 1) * rowH;
+    cols.forEach((c, i) => (body += text(x(c, i), y + 17 * t, clip(cell(r[c.key])), { anchor: c.numeric ? "end" : "start", mono: c.numeric })));
+    body += `<rect x="${pad}" y="${y + rowH}" width="${width - pad * 2}" height="${t}" fill="#f0f0f0"/>`;
   });
-  if (rows.length > shown.length) body += text(16, height - 14, `+ ${rows.length - shown.length} more rows not shown`, { color: "#4d4d4d" });
+  if (rows.length > shown.length) body += text(pad, head + (shown.length + 1) * rowH + moreH - 4 * t, `+ ${(rows.length - shown.length).toLocaleString()} more rows not shown. Export the data for the full table.`, { color: "#4d4d4d" });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#ffffff"/>${body}</svg>`;
 }
 

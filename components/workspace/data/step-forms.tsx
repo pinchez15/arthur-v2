@@ -1,6 +1,6 @@
 "use client";
 // One small form per preparation step (PRD §7.3). Each returns a step draft or null when incomplete.
-import { useEffect, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useId, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,12 +52,24 @@ function ColumnSelect({ columns, value, onChange, filter, id }: { columns: Colum
   return <Select id={id} value={value} onValueChange={onChange} placeholder="Choose a column" options={columns.filter(filter ?? (() => true)).map((c) => ({ value: c.name, label: c.name, hint: TYPE_LABEL[c.type] }))} />;
 }
 
+/** Labels its control: a single child gets the label's `for` id; several controls form a labelled group. */
 function Field({ label, children, htmlFor, hint }: { label: string; children: React.ReactNode; htmlFor?: string; hint?: string }) {
+  const auto = useId();
+  const single = isValidElement<{ id?: string; "aria-describedby"?: string }>(children) ? children : null;
+  const controlId = htmlFor ?? single?.props.id ?? (single ? `${auto}-c` : undefined);
+  const hintId = hint ? `${auto}-h` : undefined;
+  const control = single && !single.props.id && !htmlFor ? cloneElement(single, { id: controlId, "aria-describedby": hintId }) : children;
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && <p className="text-caption text-body">{hint}</p>}
+    <div className="grid gap-1.5" role={controlId ? undefined : "group"} aria-labelledby={controlId ? undefined : `${auto}-l`}>
+      <Label id={`${auto}-l`} htmlFor={controlId}>
+        {label}
+      </Label>
+      {control}
+      {hint && (
+        <p id={hintId} className="text-caption text-body">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

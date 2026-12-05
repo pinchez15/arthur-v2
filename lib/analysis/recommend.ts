@@ -36,7 +36,7 @@ export function recommend(fields: FieldInfo[]): Recommendation[] {
       x: ref(c0.name),
       y: ref(n0.name, "avg"),
       title: `Average ${n0.name} by ${c0.name}`,
-      reason: `Compares one number across ${c0.distinct ?? "a few"} groups. Bars start at zero, so their lengths compare fairly.`,
+      reason: `Compares one number across ${c0.distinct !== undefined ? `about ${c0.distinct}` : "a few"} groups. Bars start at zero, so their lengths compare fairly.`,
     });
   if (n0)
     out.push({ chart: "histogram", x: ref(n0.name), title: `Distribution of ${n0.name}`, reason: "Shows how values of one number are spread out: where most fall, the range, and any skew or gaps." });

@@ -23,7 +23,7 @@ describe("export helpers", () => {
     expect(out).toContain("&lt;Survey&gt; &amp; co");
   });
   it("table SVG and safe file names", () => {
-    expect(tableSvg("T", [{ key: "a", title: "A", numeric: true }], [{ a: 1234.5 }], 400)).toContain("1,234.5");
+    expect(tableSvg("T", [{ key: "a", title: "A", numeric: true }], [{ a: 1234.5 }], 400, 300)).toContain("1,234.5");
     expect(fileNameFor({ ...ws, format: { ...ws.format, title: "Avg / mass: by species?" } }, "png")).toBe("avg-mass-by-species.png");
   });
 });

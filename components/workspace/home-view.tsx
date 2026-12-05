@@ -1,11 +1,13 @@
 "use client";
-import { ArrowRight, BarChart3, Database, FileUp, Sparkles, TriangleAlert } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowRight, BarChart3, Database, FileUp, Loader2, Sparkles, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspace } from "@/lib/store/workspace";
 import { formatBytes, formatCount } from "@/lib/utils";
 import { SAMPLES, addSampleDataset, type SampleId } from "./samples";
 import { CHART_ICON, CHART_LABEL } from "./sheet/chart-icons";
 import { toast } from "sonner";
+import { handOffFile } from "./add-data-view";
 
 export function HomeView() {
   const project = useWorkspace((s) => s.project)!;
@@ -46,7 +48,9 @@ export function HomeView() {
                           <TriangleAlert className="size-3.5" /> Needs relinking
                         </span>
                       ) : (
-                        <ArrowRight className="size-4 text-body" />
+                        <span className="inline-flex items-center gap-1 text-caption text-body">
+                          Profile <ArrowRight className="size-4" aria-hidden />
+                        </span>
                       )}
                     </button>
                   </li>
@@ -78,6 +82,7 @@ export function HomeView() {
                         <Icon className="size-4 text-body" />
                         <span className="min-w-0 flex-1 truncate text-body-sm">{w.name}</span>
                         <span className="font-mono text-caption text-body">{CHART_LABEL[w.chart]}</span>
+                        <ArrowRight className="size-4 text-body" aria-hidden />
                       </button>
                     </li>
                   );
@@ -114,7 +119,20 @@ export function HomeView() {
 
 function FirstRun() {
   const setView = useWorkspace((s) => s.setView);
-  const add = (id: SampleId) => addSampleDataset(id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+  const [adding, setAdding] = useState<SampleId | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const add = (id: SampleId) => {
+    setAdding(id);
+    addSampleDataset(id)
+      .catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))
+      .finally(() => setAdding(null));
+  };
+  // Choose a file opens the system picker straight away; the import screen opens with that file.
+  const picked = (f: File | undefined) => {
+    if (!f) return;
+    handOffFile(f);
+    setView({ kind: "add-data" });
+  };
   return (
     <div className="h-full overflow-y-auto">
       <div className="relative overflow-hidden">
@@ -122,9 +140,10 @@ function FirstRun() {
         <div className="relative mx-auto max-w-[760px] px-8 pb-10 pt-16 text-center">
           <h1 className="text-display-lg">Add data to begin.</h1>
           <p className="mx-auto mt-2 max-w-md text-body-md text-body">You&rsquo;ll see a preview and choose column types before anything is stored. The original file is never changed.</p>
-          <Button variant="primary" size="pill" className="mt-7" onClick={() => setView({ kind: "add-data" })}>
+          <Button variant="primary" size="pill" className="mt-7" onClick={() => input.current?.click()}>
             <FileUp /> Choose a file
           </Button>
+          <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept=".csv,.tsv,.txt,.tab,.xlsx,.parquet,.pq,.json,.jsonl,.ndjson" onChange={(e) => picked(e.target.files?.[0])} />
           <p className="mt-3 font-mono text-caption text-body">CSV · TSV · Excel · Parquet · JSON</p>
         </div>
       </div>
@@ -136,10 +155,13 @@ function FirstRun() {
           {(Object.keys(SAMPLES) as SampleId[]).map((id) => {
             const s = SAMPLES[id];
             return (
-              <button key={id} onClick={() => add(id)} className="flex flex-col gap-2 rounded-md bg-canvas p-4 text-left shadow-2 transition-shadow hover:shadow-4">
-                <span className="text-body-sm font-medium">{s.title}</span>
+              <button key={id} type="button" disabled={!!adding} aria-busy={adding === id} onClick={() => add(id)} className="flex flex-col gap-2 rounded-md bg-canvas p-4 text-left shadow-2 transition-shadow hover:shadow-4 disabled:cursor-default disabled:hover:shadow-2">
+                <span className="flex items-center gap-2 text-body-sm font-medium">
+                  {s.title}
+                  {adding === id && <Loader2 className="size-3.5 animate-spin" aria-label="Loading" />}
+                </span>
                 <span className="text-caption text-body">{s.blurb}</span>
-                <span className="mt-auto pt-2 font-mono text-[11px] leading-4 text-body">{s.license}</span>
+                <span className="mt-auto pt-2 font-mono text-caption text-body">{adding === id ? "Reading the sample…" : s.license}</span>
               </button>
             );
           })}

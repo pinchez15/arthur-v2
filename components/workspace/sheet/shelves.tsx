@@ -47,7 +47,7 @@ export function DraggableField({ f, onAdd }: { f: FieldItem; onAdd: (shelf: Shel
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="inline-flex size-5 items-center justify-center rounded-xs text-body opacity-0 hover:bg-canvas hover:text-ink focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Add ${f.name} to a shelf`}>
+          <button className="inline-flex size-6 items-center justify-center rounded-xs text-body opacity-60 hover:bg-canvas hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Add ${f.name} to a shelf`} title="Add to shelf">
             <ChevronDown className="size-3" />
           </button>
         </DropdownMenuTrigger>
@@ -113,7 +113,7 @@ export function Shelf({ id, label, value, field, onChange, hint }: { id: ShelfId
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
-            <button onClick={() => onChange(undefined)} className="inline-flex size-5 items-center justify-center rounded-xs hover:bg-canvas-soft-2" aria-label={`Remove ${value.field} from ${label}`}>
+            <button type="button" onClick={() => onChange(undefined)} className="inline-flex size-6 items-center justify-center rounded-xs hover:bg-canvas-soft-2" aria-label={`Remove ${value.field} from ${label}`} title="Remove">
               <X className="size-3" />
             </button>
           </span>

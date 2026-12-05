@@ -1,21 +1,23 @@
 // Arthur's Vega-Lite theme. Categorical palette: the dataviz reference instance (validated:
 // adjacent CVD ΔE ≥ 11.8, normal-vision ≥ 20.5 on #fff). Four slots are below 3:1 against white,
 // so relief is required: every chart has a table view and optional direct labels (decision D12).
-export const CATEGORICAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
-export const SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
-export const DIVERGING = ["#1757ac", "#338ced", "#9dc8f7", "#efefef", "#f4a3a3", "#ec4647", "#b52a2b"];
+import { CHART, COLOR } from "@/lib/design/tokens";
 
-const INK = "#171717";
-const BODY = "#4d4d4d";
-const GRID = "#ebebeb";
-const AXIS = "#c2c2c2";
+export const CATEGORICAL: readonly string[] = CHART.categorical;
+export const SEQUENTIAL: readonly string[] = CHART.sequential;
+export const DIVERGING: readonly string[] = CHART.diverging;
+
+const INK = COLOR.ink;
+const BODY = COLOR.body;
+const GRID = COLOR.hairline;
+const AXIS = CHART.axis;
 const FONT = "Geist Variable, Geist, Inter, system-ui, sans-serif";
 const MONO = "Geist Mono Variable, Geist Mono, ui-monospace, monospace";
 
-export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "diverging"; forExport?: boolean } = {}) {
-  const size = opts.forExport ? 1.15 : 1;
+export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "diverging"; forExport?: boolean; textScale?: number } = {}) {
+  const size = opts.textScale ?? (opts.forExport ? 1.15 : 1);
   return {
-    background: "#ffffff",
+    background: COLOR.canvas,
     font: FONT,
     padding: { top: 8, right: 12, bottom: 8, left: 8 },
     view: { stroke: null },
@@ -51,10 +53,10 @@ export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "div
     rect: { fill: CATEGORICAL[0] },
     line: { stroke: CATEGORICAL[0], strokeWidth: 2, strokeCap: "round", strokeJoin: "round" },
     area: { fill: CATEGORICAL[0], opacity: 0.85, line: { strokeWidth: 2 } },
-    point: { fill: CATEGORICAL[0], filled: true, size: 64, opacity: 0.8, stroke: "#ffffff", strokeWidth: 1 },
+    point: { fill: CATEGORICAL[0], filled: true, size: 64, opacity: 0.8, stroke: COLOR.canvas, strokeWidth: 1 },
     circle: { size: 64 },
     text: { color: INK, font: MONO, fontSize: 11 * size },
     scale: { bandPaddingInner: 0.35, bandPaddingOuter: 0.2 },
-    geoshape: { stroke: "#ffffff", strokeWidth: 0.5 },
+    geoshape: { stroke: COLOR.canvas, strokeWidth: 0.5 },
   };
 }

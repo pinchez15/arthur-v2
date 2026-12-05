@@ -16,6 +16,7 @@ import { ident } from "@/lib/query/sql";
 import { TYPE_LABEL } from "@/lib/query/types";
 import { newId } from "@/lib/model/schema";
 import { cn, formatCount } from "@/lib/utils";
+import { onRadioKeys, radioTabIndex } from "@/lib/client/radio-keys";
 
 type JoinType = "inner" | "left" | "right" | "full";
 const JOIN_TYPES: { value: JoinType; label: string; hint: string }[] = [
@@ -132,10 +133,10 @@ function JoinForm() {
           </Button>
         </div>
         <div className="grid gap-2">
-          <Label>Which rows to keep</Label>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <Label id="join-type-label">Which rows to keep</Label>
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="join-type-label" onKeyDown={onRadioKeys}>
             {JOIN_TYPES.map((t) => (
-              <button key={t.value} role="radio" aria-checked={type === t.value} onClick={() => setType(t.value)} className={cn("rounded-md p-3 text-left shadow-hairline transition-shadow", type === t.value ? "shadow-[0_0_0_2px_var(--color-ink)]" : "hover:shadow-[0_0_0_1px_var(--color-hairline-strong)]")}>
+              <button key={t.value} type="button" role="radio" aria-checked={type === t.value} tabIndex={radioTabIndex(type === t.value)} onClick={() => setType(t.value)} className={cn("rounded-md p-3 text-left shadow-hairline transition-shadow", type === t.value ? "shadow-[0_0_0_2px_var(--color-ink)]" : "hover:shadow-[0_0_0_1px_var(--color-hairline-strong)]")}>
                 <span className="block text-body-sm font-medium">{t.label}</span>
                 <span className="block text-caption text-body">{t.hint}</span>
               </button>

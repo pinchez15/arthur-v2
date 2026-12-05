@@ -1,5 +1,7 @@
 // Worksheet → (SQL, Vega-Lite spec, labels). PRD §7.5, §8.
 // DuckDB computes every number (aggregates, bins, box-plot summaries, samples). Vega-Lite only draws.
+import { humaniseLabel } from "./display-name";
+import { COLOR } from "@/lib/design/tokens";
 import type { Aggregate, CalcField, Column, FieldRef, Worksheet, WorksheetFilter } from "@/lib/model/schema";
 import { compileFormula } from "./calc";
 import { CompileError } from "./pipeline";
@@ -64,6 +66,31 @@ function dimExpr(ctx: Ctx, r: FieldRef): string {
   if (f.aggregate) throw new CompileError(`"${r.field}" is a summary and can't be used as a category`);
   if (r.timeUnit !== "none" && isTemporal(f)) return `CAST(date_trunc('${r.timeUnit}', ${f.sql}) AS DATE)`;
   return f.sql;
+}
+
+/**
+ * Rows behind each mark (n) and the rows left out because the measure is blank (nb), so the chart can
+ * say both. Only for a summarised plain field; counts of rows have no blanks to leave out.
+ */
+function groupCounts(ctx: Ctx, r: FieldRef | undefined): string {
+  if (!r || r.agg === "none" || r.agg === "count") return "";
+  const f = resolve(ctx, r.field);
+  if (f.aggregate) return "";
+  return `, count(${f.sql}) AS n, count(*) - count(${f.sql}) AS nb`;
+}
+
+/** Total blank measure values left out of a chart's summaries (0 if the query doesn't track them). */
+export function blanksLeftOut(values: Record<string, unknown>[] | null | undefined): number {
+  if (!values) return 0;
+  return values.reduce((a, v) => a + (v.kind === "outlier" ? 0 : Number(v.nb ?? 0)), 0);
+}
+
+/** The line under a chart title: how values were summarised, and how many blanks that left out. */
+export function methodLine(labels: ChartLabels | undefined, values: Record<string, unknown>[] | null | undefined): string | null {
+  if (!labels) return null;
+  const b = blanksLeftOut(values);
+  const parts = [labels.aggregation && labels.aggregation !== labels.title ? labels.aggregation : null, b ? `${b.toLocaleString()} blank ${b === 1 ? "value" : "values"} left out` : null];
+  return parts.filter(Boolean).join(" · ") || null;
 }
 
 function measureExpr(ctx: Ctx, r: FieldRef | undefined): string {
@@ -145,6 +172,32 @@ export interface ChartInput {
 }
 
 export function compileChart(input: ChartInput): ChartQuery {
+  return humanise(compileChartRaw(input), input);
+}
+
+/**
+ * Chart-facing labels use plain names ("Hours studied", not "hours_studied") in titles, axes, legends
+ * and tooltips. Titles the student typed in Format are left exactly as written.
+ */
+function humanise(q: ChartQuery, input: ChartInput): ChartQuery {
+  const f = input.worksheet.format;
+  const typed = new Set([f.title, f.xTitle, f.yTitle].filter((x): x is string => !!x));
+  const fields = [...input.columns.map((c) => c.name), ...input.calcFields.map((c) => c.name)];
+  const h = (s: string) => (typed.has(s) || !s ? s : humaniseLabel(s, fields));
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "title" && typeof x === "string" ? h(x) : walk(x)]));
+    return v;
+  };
+  const l = q.labels;
+  return {
+    ...q,
+    spec: walk(q.spec) as Record<string, unknown>,
+    labels: { ...l, title: h(l.title), xTitle: h(l.xTitle), yTitle: h(l.yTitle), colorTitle: l.colorTitle && h(l.colorTitle), aggregation: l.aggregation && humaniseLabel(l.aggregation, fields) },
+  };
+}
+
+function compileChartRaw(input: ChartInput): ChartQuery {
   const { worksheet: w } = input;
   const ctx: Ctx = { columns: input.columns, calc: new Map() };
   const rowCalcs: string[] = [];
@@ -192,7 +245,7 @@ export function compileChart(input: ChartInput): ChartQuery {
       if (w.chart === "stacked_bar" && !color) throw new CompileError("A stacked bar needs a field on Color to stack by");
       const where = nullsHidden ? ` WHERE ${dim} IS NOT NULL${color ? ` AND ${color} IS NOT NULL` : ""}` : "";
       const order = sortSql(w.format.sort, "x", "y");
-      const sql = `${pre} SELECT ${dim} AS x, ${color ? `${color} AS c, ` : ""}${mea} AS y FROM base${where} GROUP BY ALL ORDER BY ${order} LIMIT ${MAX_MARKS + 1}`;
+      const sql = `${pre} SELECT ${dim} AS x, ${color ? `${color} AS c, ` : ""}${mea} AS y${groupCounts(ctx, meaRef)} FROM base${where} GROUP BY ALL ORDER BY ${order} LIMIT ${MAX_MARKS + 1}`;
       const measureTitle = meaRef ? aggLabel(effectiveAgg(ctx, meaRef)) : "Number of rows";
       const dimTitle = dimRef.timeUnit !== "none" ? `${dimRef.field} (${dimRef.timeUnit})` : dimRef.field;
       const labels: ChartLabels = {
@@ -222,6 +275,7 @@ export function compileChart(input: ChartInput): ChartQuery {
             { field: "x", type: dimEnc.type, title: labels.xTitle, ...(temporal ? { timeUnit: vlTimeUnit(dimRef.timeUnit) } : {}) },
             ...(color ? [{ field: "c", type: "nominal", title: labels.colorTitle }] : []),
             { field: "y", type: "quantitative", title: labels.yTitle, format: d3Format(w.format.numberFormat) || "," },
+            ...(groupCounts(ctx, meaRef) ? [{ field: "n", type: "quantitative", title: "Rows with a value", format: "," }, { field: "nb", type: "quantitative", title: "Blank, left out", format: "," }] : []),
           ],
         },
       });
@@ -300,9 +354,10 @@ SELECT lo + coalesce(i, 0) * coalesce(nullif((hi - lo) / k, 0), 1) AS x, lo + (c
       const sql = `${pre}, v AS (SELECT ${group} AS x, CAST(${yf.sql} AS DOUBLE) AS v FROM base WHERE ${yf.sql} IS NOT NULL),
 q AS (SELECT x, quantile_cont(v, 0.25) q1, median(v) med, quantile_cont(v, 0.75) q3, count(*) n FROM v GROUP BY x),
 w AS (SELECT q.x, q1, med, q3, n, min(v) FILTER (WHERE v >= q1 - 1.5 * (q3 - q1)) lo, max(v) FILTER (WHERE v <= q3 + 1.5 * (q3 - q1)) hi FROM q JOIN v USING (x) GROUP BY ALL),
-o AS (SELECT v.x, v.v, row_number() OVER (PARTITION BY v.x ORDER BY abs(v.v - w.med) DESC, v.v) r, count(*) OVER (PARTITION BY v.x) nout FROM v JOIN w USING (x) WHERE v.v < w.lo OR v.v > w.hi)
-SELECT 'box' AS kind, x, lo, q1, med, q3, hi, n, NULL::DOUBLE AS y, 0 AS nout FROM w
-UNION ALL SELECT 'outlier', x, NULL, NULL, NULL, NULL, NULL, NULL, v, nout FROM o WHERE r <= ${OUTLIER_CAP}
+o AS (SELECT v.x, v.v, row_number() OVER (PARTITION BY v.x ORDER BY abs(v.v - w.med) DESC, v.v) r, count(*) OVER (PARTITION BY v.x) nout FROM v JOIN w USING (x) WHERE v.v < w.lo OR v.v > w.hi),
+b AS (SELECT ${group} AS x, count(*) AS nb FROM base WHERE ${yf.sql} IS NULL GROUP BY 1)
+SELECT 'box' AS kind, x, lo, q1, med, q3, hi, n, NULL::DOUBLE AS y, 0 AS nout, coalesce(b.nb, 0) AS nb FROM w LEFT JOIN b USING (x)
+UNION ALL SELECT 'outlier', x, NULL, NULL, NULL, NULL, NULL, NULL, v, nout, 0 FROM o WHERE r <= ${OUTLIER_CAP}
 ORDER BY 1, 2 LIMIT ${MAX_MARKS + 1}`;
       const labels: ChartLabels = {
         title: w.format.title ?? `${yr.field}${w.x ? ` by ${w.x.field}` : ""}`,
@@ -314,18 +369,20 @@ ORDER BY 1, 2 LIMIT ${MAX_MARKS + 1}`;
       const enc = (extra: Record<string, unknown>) => ({ x: { field: "x", type: "nominal", title: labels.xTitle, axis: w.x ? {} : { labels: false, ticks: false } }, ...extra });
       const spec = vlBase(labels, {
         layer: [
-          { transform: [{ filter: "datum.kind === 'box'" }], mark: { type: "rule", color: "#4d4d4d" }, encoding: enc({ y: { field: "lo", type: "quantitative", title: labels.yTitle, scale: { zero: false } }, y2: { field: "hi" } }) },
+          { transform: [{ filter: "datum.kind === 'box'" }], mark: { type: "rule", color: COLOR.body }, encoding: enc({ y: { field: "lo", type: "quantitative", title: labels.yTitle, scale: { zero: false } }, y2: { field: "hi" } }) },
           {
             transform: [{ filter: "datum.kind === 'box'" }],
             mark: { type: "bar", size: 28, cornerRadius: 2 },
             encoding: enc({
               y: { field: "q1", type: "quantitative" },
               y2: { field: "q3" },
-              tooltip: [{ field: "x", title: labels.xTitle || "Group" }, { field: "n", title: "Rows", format: "," }, { field: "hi", title: "Upper whisker", format: ",.4~g" }, { field: "q3", title: "75th percentile", format: ",.4~g" }, { field: "med", title: "Median", format: ",.4~g" }, { field: "q1", title: "25th percentile", format: ",.4~g" }, { field: "lo", title: "Lower whisker", format: ",.4~g" }],
+              tooltip: [{ field: "x", title: labels.xTitle || "Group" }, { field: "n", title: "Rows with a value", format: "," }, { field: "nb", title: "Blank, left out", format: "," }, { field: "hi", title: "Upper whisker", format: ",.4~g" }, { field: "q3", title: "75th percentile", format: ",.4~g" }, { field: "med", title: "Median", format: ",.4~g" }, { field: "q1", title: "25th percentile", format: ",.4~g" }, { field: "lo", title: "Lower whisker", format: ",.4~g" }],
             }),
           },
           { transform: [{ filter: "datum.kind === 'box'" }], mark: { type: "tick", color: "white", size: 28, thickness: 2 }, encoding: enc({ y: { field: "med", type: "quantitative" } }) },
-          { transform: [{ filter: "datum.kind === 'outlier'" }], mark: { type: "point", color: "#4d4d4d", size: 18 }, encoding: enc({ y: { field: "y", type: "quantitative" }, tooltip: [{ field: "y", title: yr.field, format: ",.4~g" }] }) },
+          // A group with no spread (one row, or all values equal) has a zero-height box: draw its median in ink so it stays visible.
+          { transform: [{ filter: "datum.kind === 'box' && datum.q3 - datum.q1 <= 0" }], mark: { type: "tick", color: COLOR.ink, size: 28, thickness: 3 }, encoding: enc({ y: { field: "med", type: "quantitative" }, tooltip: [{ field: "x", title: labels.xTitle || "Group" }, { field: "n", title: "Rows", format: "," }, { field: "med", title: "Median", format: ",.4~g" }] }) },
+          { transform: [{ filter: "datum.kind === 'outlier'" }], mark: { type: "point", color: COLOR.body, size: 18 }, encoding: enc({ y: { field: "y", type: "quantitative" }, tooltip: [{ field: "y", title: yr.field, format: ",.4~g" }] }) },
         ],
       });
       return { sql, spec, labels, fields: f({ x: "x", lo: "lo", q1: "q1", med: "med", q3: "q3", hi: "hi", n: "n", y: "y" }) };

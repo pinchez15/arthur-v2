@@ -24,8 +24,13 @@ try {
   await shot("01-dialog");
   await page.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/p\//);
-  await page.getByText("Upload a file.").waitFor().catch(async () => { await page.getByRole("button", { name: /Add data|Choose a file/ }).first().click(); });
+  await page.getByText("Choose a file.").waitFor().catch(async () => { await page.getByRole("button", { name: /Add data|Choose a file/ }).first().click(); });
   await page.locator('input[type="file"]').setInputFiles(path.resolve("public/samples/course_survey.csv"));
+  await page.getByRole("button", { name: "Review upload" }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('button[title="Updating the preview…"]') && [...document.querySelectorAll("button")].some((b) => b.textContent === "Review upload" && !b.disabled));
+  await shot("01b-preview");
+  console.log("blank markers on:", await page.locator('[aria-pressed="true"]').allTextContents().catch(() => []));
+  await page.getByRole("button", { name: "Review upload" }).click();
   await page.getByText("I understand this file will be stored").waitFor();
   await shot("02-consent");
   await page.getByRole("checkbox").first().click();
@@ -38,7 +43,7 @@ try {
   await page.getByRole("button", { name: /^Average .* by major/ }).first().click();
   await page.waitForTimeout(4000);
   await shot("04-chart");
-  console.log("footer:", await page.getByText(/computed/).first().textContent().catch(() => "?"));
+  console.log("footer:", await page.getByText(/ ms · /).first().textContent().catch(() => "?"));
 } catch (e) {
   console.log("FAILED", String(e).split("\n")[0]);
   await shot("zz-failure");

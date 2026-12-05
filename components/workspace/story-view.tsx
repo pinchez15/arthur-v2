@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowUp, BookOpenText, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,8 @@ import { useChart } from "@/lib/client/use-chart";
 import type { StoryPoint, Worksheet } from "@/lib/model/schema";
 import { ChartCanvas } from "./sheet/chart-canvas";
 import { CHART_ICON } from "./sheet/chart-icons";
+import { methodLine } from "@/lib/query/chart";
+import { ChartNumbersDialog } from "./sheet/chart-numbers";
 
 export function StoryView() {
   const project = useWorkspace((s) => s.project)!;
@@ -101,14 +104,26 @@ export function StoryView() {
 
 function PointChart({ w }: { w: Worksheet }) {
   const chart = useChart(w);
+  const [numbers, setNumbers] = useState(false);
   const setView = useWorkspace((s) => s.setView);
   return (
     <div className="flex flex-col rounded-md shadow-hairline">
       <div className="flex items-center justify-between px-3 pt-2">
-        <p className="truncate text-caption font-medium">{chart.query?.labels.title ?? w.name}</p>
-        <Button variant="link" size="sm" className="h-6 px-0 text-caption" onClick={() => setView({ kind: "sheet", worksheetId: w.id })}>
-          Open sheet <ExternalLink className="size-3" />
-        </Button>
+        <div className="min-w-0">
+          <p className="truncate text-caption font-medium" title={chart.query?.labels.title ?? w.name}>{chart.query?.labels.title ?? w.name}</p>
+          {methodLine(chart.query?.labels, chart.values) && <p className="truncate font-mono text-caption text-body" title={methodLine(chart.query?.labels, chart.values)!}>{methodLine(chart.query?.labels, chart.values)}</p>}
+        </div>
+        <span className="flex shrink-0 items-center gap-3">
+          {chart.query && chart.values && chart.values.length > 0 && (
+            <Button variant="link" size="sm" className="h-6 px-0 text-caption" onClick={() => setNumbers(true)}>
+              Numbers
+            </Button>
+          )}
+          <Button variant="link" size="sm" className="h-6 px-0 text-caption" onClick={() => setView({ kind: "sheet", worksheetId: w.id })}>
+            Open sheet <ExternalLink className="size-3" />
+          </Button>
+        </span>
+        {numbers && chart.query && chart.values && <ChartNumbersDialog labels={chart.query.labels} values={chart.values} onClose={() => setNumbers(false)} />}
       </div>
       {chart.incomplete ? <p className="grid h-56 place-items-center text-caption text-body">{chart.incomplete}</p> : <ChartCanvas w={w} chart={chart} className="h-56" />}
     </div>
@@ -123,15 +138,18 @@ function PointText({ pt }: { pt: StoryPoint }) {
     <div className="grid content-start gap-3">
       <div className="grid gap-1">
         <Label htmlFor={`t-${pt.id}`}>What this point says</Label>
-        <textarea id={`t-${pt.id}`} rows={4} value={pt.text} onChange={(e) => set("text", e.target.value)} placeholder="In your words: what should the reader notice?" className={area} />
+        <p id={`th-${pt.id}`} className="text-caption text-body">In your words: what should the reader notice?</p>
+        <textarea id={`t-${pt.id}`} aria-describedby={`th-${pt.id}`} rows={4} value={pt.text} onChange={(e) => set("text", e.target.value)} className={area} />
       </div>
       <div className="grid gap-1">
         <Label htmlFor={`c-${pt.id}`}>Caveats</Label>
-        <textarea id={`c-${pt.id}`} rows={2} value={pt.caveats} onChange={(e) => set("caveats", e.target.value)} placeholder="Limits, missing data, small groups…" className={area} />
+        <p id={`ch-${pt.id}`} className="text-caption text-body">Limits, missing data, small groups.</p>
+        <textarea id={`c-${pt.id}`} aria-describedby={`ch-${pt.id}`} rows={2} value={pt.caveats} onChange={(e) => set("caveats", e.target.value)} className={area} />
       </div>
       <div className="grid gap-1">
         <Label htmlFor={`s-${pt.id}`}>Source</Label>
-        <input id={`s-${pt.id}`} value={pt.sourceNote} onChange={(e) => set("sourceNote", e.target.value)} placeholder="Where the data came from" className={`${area} h-9 resize-none`} />
+        <p id={`sh-${pt.id}`} className="text-caption text-body">Where the data came from.</p>
+        <input id={`s-${pt.id}`} aria-describedby={`sh-${pt.id}`} value={pt.sourceNote} onChange={(e) => set("sourceNote", e.target.value)} className={`${area} h-9 resize-none`} />
       </div>
     </div>
   );

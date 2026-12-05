@@ -1,7 +1,20 @@
 // Long-running ingest worker for the Linux host (D9). Polls the job queue (lease-based, so several
-// workers can run) and also accepts wake-ups on POST /wake. Run: node --experimental-strip-types server/worker/run.ts
+// workers can run) and also accepts wake-ups on POST /wake. Run: pnpm worker (add --once to drain and exit).
 import { createServer } from "node:http";
-import { drainIngest } from "../../lib/server/worker.ts";
+import { drainIngest } from "@/lib/server/worker";
+import { closeDb } from "@/lib/server/db";
+
+if (process.argv.includes("--check")) {
+  // Loads the whole module graph and exits: used by tests and deploy health checks.
+  console.log("[worker] ok");
+  process.exit(0);
+}
+if (process.argv.includes("--once")) {
+  const n = await drainIngest();
+  console.log(`[worker] processed ${n} job(s)`);
+  await closeDb();
+  process.exit(0);
+}
 
 let running = false;
 async function tick() {

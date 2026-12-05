@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { FolderOpen, GraduationCap, MoreHorizontal, Plus, Table2, Trash2, Upload, BarChart3 } from "lucide-react";
+import { FolderOpen, GraduationCap, MoreHorizontal, Plus, Table2, Trash2, Upload, BarChart3, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
@@ -128,9 +128,12 @@ export function ProjectsView() {
             <Button variant="secondary" onClick={importArchive}>
               <Upload /> Import backup
             </Button>
-            <Button variant="primary" onClick={() => setOpen(true)}>
-              <Plus /> New project
-            </Button>
+            {/* With no projects, the empty state's pill is the one primary action. */}
+            {!!projects?.length && (
+              <Button variant="primary" onClick={() => setOpen(true)}>
+                <Plus /> New project
+              </Button>
+            )}
           </div>
         </div>
 
@@ -164,11 +167,11 @@ export function ProjectsView() {
                     </div>
                     <div className="mt-auto flex items-center justify-between border-t border-hairline pt-3 text-caption text-body">
                       <span className="flex items-center gap-3 font-mono">
-                        <span className="inline-flex items-center gap-1">
-                          <Table2 className="size-3.5" /> {p.sources}
+                        <span className="inline-flex items-center gap-1" title="Data files">
+                          <Table2 className="size-3.5" aria-hidden /> {p.sources} {p.sources === 1 ? "file" : "files"}
                         </span>
-                        <span className="inline-flex items-center gap-1">
-                          <BarChart3 className="size-3.5" /> {p.worksheets}
+                        <span className="inline-flex items-center gap-1" title="Charts">
+                          <BarChart3 className="size-3.5" aria-hidden /> {p.worksheets} {p.worksheets === 1 ? "chart" : "charts"}
                         </span>
                       </span>
                       <span>Edited {ago(p.updatedAt)}</span>
@@ -219,8 +222,9 @@ export function ProjectsView() {
 }
 
 function EmptyState({ onNew, onSample }: { onNew: () => void; onSample: () => void }) {
+  const [starting, setStarting] = useState(false);
   return (
-    <div className="relative mt-8 overflow-hidden rounded-lg bg-canvas px-6 py-16 text-center shadow-2">
+    <div className="hairline-over mt-8 overflow-hidden rounded-lg bg-canvas px-6 py-16 text-center shadow-2" aria-busy={starting}>
       <div aria-hidden className="mesh pointer-events-none absolute inset-x-0 -top-40 h-80 opacity-70" />
       <div className="relative mx-auto max-w-md">
         <h2 className="text-display-md">Start your first project.</h2>
@@ -229,8 +233,9 @@ function EmptyState({ onNew, onSample }: { onNew: () => void; onSample: () => vo
           <Button variant="primary" size="pill" onClick={onNew}>
             <Plus /> New project
           </Button>
-          <Button variant="secondary" size="pill" onClick={onSample}>
-            Try the penguins dataset
+          <Button variant="secondary" size="pill" disabled={starting} onClick={() => (setStarting(true), onSample())}>
+            {starting ? <Loader2 className="animate-spin" /> : null}
+            {starting ? "Opening the penguins…" : "Try the penguins dataset"}
           </Button>
         </div>
       </div>

@@ -38,7 +38,18 @@ export function getBrowserEngine(dbName: string): Promise<BrowserEngine> {
   return enginePromise;
 }
 
-async function create(dbName: string): Promise<BrowserEngine> {
+let previewPromise: Promise<BrowserEngine> | null = null;
+
+/** A separate in-memory engine for previewing files in server projects: nothing is persisted. */
+export function getPreviewEngine(): Promise<BrowserEngine> {
+  previewPromise ??= create(null).catch((e) => {
+    previewPromise = null;
+    throw e;
+  });
+  return previewPromise;
+}
+
+async function create(dbName: string | null): Promise<BrowserEngine> {
   const base = `${location.origin}/duckdb`;
   const bundles: duckdb.DuckDBBundles = {
     mvp: { mainModule: `${base}/duckdb-mvp.wasm`, mainWorker: `${base}/duckdb-browser-mvp.worker.js` },
@@ -52,7 +63,8 @@ async function create(dbName: string): Promise<BrowserEngine> {
   // Persist in the origin-private file system when available; otherwise in memory with a warning.
   let persistent = false;
   try {
-    if (typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function") {
+    if (dbName === null) await db.open({ path: ":memory:" });
+    else if (typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function") {
       await db.open({ path: `opfs://${dbName}.duckdb`, accessMode: duckdb.DuckDBAccessMode.READ_WRITE });
       persistent = true;
     }

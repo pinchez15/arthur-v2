@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { motion } from "motion/react";
-import { BookmarkPlus, Copy, Lightbulb, MoreHorizontal, Plus, Rows3, Trash2, TriangleAlert, Pencil } from "lucide-react";
+import { BookmarkPlus, Check, Copy, Table2, Lightbulb, MoreHorizontal, Plus, Rows3, Trash2, TriangleAlert, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -26,6 +26,9 @@ import { DraggableField, FieldIcon, Shelf, type FieldItem, type ShelfId } from "
 import { ChartCanvas } from "./chart-canvas";
 import { ExplainPanel, FiltersPanel, FormatPanel } from "./side-panels";
 import { CalcDialog } from "./calc-dialog";
+import { onRadioKeys, radioTabIndex } from "@/lib/client/radio-keys";
+import { ChartNumbersDialog } from "./chart-numbers";
+import { methodLine } from "@/lib/query/chart";
 
 const SHELVES: Record<ChartType, { x: string; y: string; color: string } > = {
   bar: { x: "Category or measure", y: "Measure (or category for horizontal bars)", color: "Optional: split by" },
@@ -65,6 +68,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
   const [dragging, setDragging] = useState<FieldItem | null>(null);
   const [calcOpen, setCalcOpen] = useState<{ id?: string } | null>(null);
   const [inspect, setInspect] = useState(false);
+  const [numbers, setNumbers] = useState(false);
   const [unmatched, setUnmatched] = useState<string[]>([]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor));
 
@@ -134,15 +138,15 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
             value={w.name}
             onChange={(e) => upd((x) => void (x.name = e.target.value))}
             onBlur={(e) => !e.target.value.trim() && upd((x) => void (x.name = "Untitled sheet"))}
-            className="h-8 min-w-0 max-w-[280px] flex-1 rounded-sm bg-transparent px-2 text-body-sm font-medium outline-none hover:bg-canvas-soft-2 focus:bg-canvas focus:shadow-[0_0_0_1px_var(--color-hairline-strong)]"
+            className="h-8 min-w-[120px] max-w-[min(440px,40%)] flex-1 [field-sizing:content] rounded-sm bg-transparent px-2 text-body-sm font-medium outline-none hover:bg-canvas-soft-2 focus:bg-canvas focus:shadow-[0_0_0_1px_var(--color-hairline-strong)]"
           />
-          <div className="flex items-center gap-0.5 rounded-sm bg-canvas-soft p-0.5 shadow-hairline" role="radiogroup" aria-label="Chart type">
+          <div className="flex items-center gap-0.5 rounded-sm bg-canvas-soft p-0.5 shadow-hairline" role="radiogroup" aria-label="Chart type" onKeyDown={onRadioKeys}>
             {ChartTypeSchema.options.map((c) => {
               const Icon = CHART_ICON[c];
               return (
                 <Tooltip key={c}>
                   <TooltipTrigger asChild>
-                    <button role="radio" aria-checked={w.chart === c} aria-label={CHART_LABEL[c]} onClick={() => setChart(c)} className={cn("relative inline-flex size-7 items-center justify-center rounded-xs transition-colors", w.chart === c ? "text-ink" : "text-body hover:text-ink")}>
+                    <button role="radio" aria-checked={w.chart === c} tabIndex={radioTabIndex(w.chart === c)} aria-label={CHART_LABEL[c]} onClick={() => setChart(c)} className={cn("relative inline-flex size-7 items-center justify-center rounded-xs transition-colors", w.chart === c ? "text-ink" : "text-body hover:text-ink")}>
                       {w.chart === c && <motion.span layoutId="chart-pick" className="absolute inset-0 rounded-xs bg-canvas shadow-2" transition={{ duration: 0.15 }} />}
                       <Icon className="relative size-3.5" />
                     </button>
@@ -161,17 +165,16 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
               onValueChange={(v) => upd((x) => void (x.datasetId = v))}
               options={project.datasets.map((d) => ({ value: d.id, label: d.name }))}
             />
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!chart.query}
-              onClick={() => {
-                addStoryPoint({ worksheetId: w.id, title: labels?.title });
-                toast.success("Added to the story outline", { action: { label: "Open", onClick: () => setView({ kind: "story" }) } });
-              }}
-            >
-              <BookmarkPlus /> Add to story
-            </Button>
+            {/* Confirmation lives in the button itself, so nothing floats over the workbench. */}
+            {project.story.some((s) => s.worksheetId === w.id) ? (
+              <Button variant="secondary" size="sm" onClick={() => setView({ kind: "story" })} aria-label="In the story outline. Open it">
+                <Check /> In story
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" disabled={!chart.query} onClick={() => addStoryPoint({ worksheetId: w.id, title: labels?.title })}>
+                <BookmarkPlus /> Add to story
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Sheet actions">
@@ -245,7 +248,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
                   <header className="px-5 pt-4">
                     <h2 className="text-body-md font-semibold tracking-[-0.2px]">{labels?.title ?? w.name}</h2>
                     {w.format.subtitle && <p className="text-body-sm text-body">{w.format.subtitle}</p>}
-                    {labels?.aggregation && labels.aggregation !== labels.title && <p className="mt-0.5 font-mono text-caption text-body">{labels.aggregation}</p>}
+                    {methodLine(labels, chart.values) && <p className="mt-0.5 font-mono text-caption text-body">{methodLine(labels, chart.values)}</p>}
                   </header>
                   {chart.incomplete ? (
                     <div className="grid flex-1 place-items-center p-6 text-center">
@@ -259,7 +262,12 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
                     {w.filters.length > 0 && <span>{w.filters.length} filter{w.filters.length === 1 ? "" : "s"} on</span>}
                     {chart.truncated && <span className="text-warning-deep">First 5,000 shown</span>}
                     {unmatched.length > 0 && w.chart === "map" && <span className="text-warning-deep">Not on the map: {unmatched.slice(0, 5).join(", ")}{unmatched.length > 5 ? ` +${unmatched.length - 5}` : ""}</span>}
-                    {chart.ms != null && chart.ms > 0 && <span className="ml-auto">{chart.ms} ms · {project.mode === "local" ? "computed in this browser" : "computed on server"}</span>}
+                    {chart.ms != null && chart.ms > 0 && <span className="ml-auto">{chart.ms} ms · {project.mode === "local" ? "in this browser" : "on the server"}</span>}
+                    {chart.values && chart.values.length > 0 && (
+                      <Button variant="ghost" size="sm" className={cn("h-6 px-2 font-sans text-caption", !(chart.ms != null && chart.ms > 0) && "ml-auto")} onClick={() => setNumbers(true)}>
+                        <Table2 className="size-3.5" /> Show the numbers
+                      </Button>
+                    )}
                   </footer>
                 </div>
               )}
@@ -321,6 +329,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
         />
       )}
       {inspect && <InspectDialog w={w} fields={fields} onClose={() => setInspect(false)} />}
+      {numbers && chart.query && chart.values && <ChartNumbersDialog labels={chart.query.labels} values={chart.values} onClose={() => setNumbers(false)} />}
     </DndContext>
   );
 }
@@ -343,7 +352,7 @@ function Recommendations({ datasetSql, fields, onPick }: { datasetSql?: string; 
         {recs.map((r, i) => {
           const Icon = CHART_ICON[r.chart];
           return (
-            <motion.button key={i} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }} onClick={() => onPick(r)} className="flex gap-3 rounded-md bg-canvas p-4 text-left shadow-2 transition-shadow hover:shadow-4">
+            <button key={i} type="button" onClick={() => onPick(r)} className="flex gap-3 rounded-md bg-canvas p-4 text-left shadow-2 transition-shadow hover:shadow-4">
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-sm bg-canvas-soft-2 shadow-hairline">
                 <Icon className="size-4" />
               </span>
@@ -352,7 +361,7 @@ function Recommendations({ datasetSql, fields, onPick }: { datasetSql?: string; 
                 <span className="mt-0.5 block font-mono text-caption text-body">{CHART_LABEL[r.chart]}</span>
                 <span className="mt-1.5 block text-caption text-body">{r.reason}</span>
               </span>
-            </motion.button>
+            </button>
           );
         })}
         {recs.length === 0 && <p className="text-body-sm text-body">Add a number or category column to get suggestions.</p>}

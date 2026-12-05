@@ -43,7 +43,7 @@ describe("vega specs", () => {
 it("table charts describe columns for the HTML table renderer", () => {
   const q = compileChart({ worksheet: ws({ chart: "table", x: ref("species"), y: ref("mass", "avg") }), datasetSql: "SELECT 1", columns: cols, calcFields: [] });
   expect(q.spec.columns).toEqual([
-    { key: "f0", numeric: false, title: "species" },
+    { key: "f0", numeric: false, title: "Species" },
     { key: "f1", numeric: true, title: "Average mass" },
   ]);
 });

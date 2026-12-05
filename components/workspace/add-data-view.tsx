@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { FileUp, Info, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,17 +18,42 @@ import type { QueryResult } from "@/lib/engine/result";
 import { TYPE_LABEL } from "@/lib/query/types";
 import { cn, formatBytes } from "@/lib/utils";
 import { ServerUpload } from "./server-upload";
+import { getPreviewEngine, type BrowserEngine } from "@/lib/engine/browser/duckdb";
 
 const LOCAL_COPY_DEFAULT_LIMIT = 500 * 1024 ** 2; // decision D5
 const TYPE_OPTIONS: ColumnType[] = ["VARCHAR", "BIGINT", "DOUBLE", "BOOLEAN", "DATE", "TIMESTAMP"];
 
-export function AddDataView() {
-  const mode = useWorkspace((s) => s.project?.mode);
-  return mode === "server" ? <ServerUpload /> : <LocalImport />;
+let handedOff: File | null = null;
+/** Lets another screen's file picker pass its file straight into the import preview. */
+export const handOffFile = (f: File) => void (handedOff = f);
+const takeHandOff = () => {
+  const f = handedOff;
+  handedOff = null;
+  return f;
+};
+
+export interface ReviewedFile {
+  file: File;
+  options: ImportOptions;
+  name: string;
 }
 
-export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}) {
-  const engine = useWorkspace((s) => s.engine);
+export function AddDataView() {
+  const mode = useWorkspace((s) => s.project?.mode);
+  const [reviewed, setReviewed] = useState<ReviewedFile | null>(null);
+  if (mode !== "server") return <LocalImport />;
+  // Server projects get the same preview and options, read in this browser, before the consent step.
+  return reviewed ? <ServerUpload reviewed={reviewed} onBack={() => setReviewed(null)} /> : <LocalImport onServerContinue={setReviewed} />;
+}
+
+export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSourceId?: string; onServerContinue?: (r: ReviewedFile) => void } = {}) {
+  const server = !!onServerContinue;
+  const workspaceEngine = useWorkspace((s) => s.engine);
+  const [previewEngine, setPreviewEngine] = useState<{ preview?: BrowserEngine["preview"] } | null>(null);
+  useEffect(() => {
+    if (server) getPreviewEngine().then(setPreviewEngine, (e) => setPreviewError(friendlyError(e)));
+  }, [server]);
+  const engine = server ? previewEngine : workspaceEngine;
   const project = useWorkspace((s) => s.project)!;
   const setView = useWorkspace((s) => s.setView);
   const relink = relinkSourceId ? project.sources.find((s) => s.id === relinkSourceId) : undefined;
@@ -39,8 +64,17 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
   const [preview, setPreview] = useState<QueryResult | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  // Blank markers are detected once per file; after that the student's choices stand.
+  const detectedFor = useRef<File | null>(null);
   const [importing, setImporting] = useState<{ started: number } | null>(null);
+  // A file picked on another screen (first run) opens here directly.
+  useEffect(() => {
+    const f = takeHandOff();
+    if (f) pick(f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [drag, setDrag] = useState(false);
+  const reduceMotion = useReducedMotion();
   const [now, setNow] = useState(Date.now());
 
   const pick = useCallback(
@@ -70,7 +104,8 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
         if (cancel) return;
         setPreview(r);
         // First preview: offer detected null markers like NA.
-        if (opts.nullValues.length === 0 && !relink) {
+        if (detectedFor.current !== file && !relink) {
+          detectedFor.current = file;
           const found = detectNullMarkers(r.rows);
           if (found.length) setOpts((o) => ({ ...o, nullValues: found }));
         }
@@ -91,10 +126,12 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
 
   const doImport = async () => {
     if (!file) return;
+    if (onServerContinue) return onServerContinue({ file, options: opts, name: name.trim() || file.name });
     setImporting({ started: Date.now() });
     try {
       const { datasetId } = await importLocalFile(file, opts, { name: name.trim() || file.name, stored: store, replaceSourceId: relink?.id });
-      toast.success(relink ? `Relinked ${relink.name}` : `Imported ${file.name}`);
+      // The profile that opens next is the confirmation; a toast would cover it.
+      if (relink) toast.success(`Relinked ${relink.name}`);
       setView({ kind: "data", datasetId, tab: "profile" });
     } catch (e) {
       toast.error(friendlyError(e), { duration: 8000 });
@@ -118,7 +155,7 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
     return (
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-[760px] px-8 py-10">
-          <p className="eyebrow">{relink ? "Relink source" : "Add data"}</p>
+          <p className="eyebrow">{relink ? "Relink source" : server ? "Add data · Server project" : "Add data"}</p>
           <h1 className="mt-2 text-display-lg">{relink ? `Find ${relink.fileName} again.` : "Choose a file."}</h1>
           {relink && <p className="mt-2 text-body-sm text-body">This source&rsquo;s stored copy is gone. Pick the same file and your cleaning steps and charts will reconnect to it.</p>}
           <label
@@ -135,14 +172,14 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
             }}
             className={cn(
               "mt-8 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-lg bg-canvas px-6 py-16 text-center shadow-[inset_0_0_0_1px_var(--color-hairline-strong)] transition-shadow",
-              drag ? "shadow-[inset_0_0_0_2px_var(--color-link)]" : "hover:shadow-[inset_0_0_0_1px_var(--color-ink)]",
+              drag ? "shadow-[inset_0_0_0_2px_var(--color-link)]" : "hover:shadow-[inset_0_0_0_1px_var(--color-ink)] has-[:focus-visible]:shadow-[inset_0_0_0_2px_var(--color-link)]",
             )}
           >
             <span className="inline-flex size-10 items-center justify-center rounded-md bg-canvas-soft-2 shadow-hairline">
               <FileUp className="size-5" />
             </span>
             <span className="text-body-md font-medium">Drop a file here, or click to browse</span>
-            <span className="font-mono text-caption text-body">CSV · TSV · XLSX · Parquet · JSON — read in your browser, never uploaded</span>
+            <span className="font-mono text-caption text-body">CSV · TSV · XLSX · Parquet · JSON — {server ? "previewed in your browser; uploaded only after you confirm" : "read in your browser, never uploaded"}</span>
             <input type="file" className="sr-only" accept=".csv,.tsv,.txt,.tab,.xlsx,.parquet,.pq,.json,.jsonl,.ndjson" onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])} />
           </label>
         </div>
@@ -158,21 +195,21 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
         <div className="min-w-0 flex-1">
           <p className="truncate text-body-sm font-medium">{file.name}</p>
           <p className="font-mono text-caption text-body">
-            {formatBytes(file.size)} · preview of the first {preview?.rows.length ?? "…"} rows · nothing stored yet
+            {formatBytes(file.size)} · preview of the first {preview?.rows.length ?? "…"} rows · {server ? "nothing uploaded yet" : "nothing stored yet"}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => (setFile(null), setPreview(null))} disabled={!!importing}>
           <X /> Choose another file
         </Button>
-        <Button variant="primary" size="sm" onClick={doImport} disabled={!preview || !!importing}>
+        <Button variant="primary" size="sm" onClick={doImport} disabled={!preview || previewing || !!previewError || !!importing} title={previewing ? "Updating the preview…" : undefined}>
           {importing ? <Loader2 className="animate-spin" /> : null}
-          {importing ? `Importing… ${elapsed}s` : relink ? "Relink" : "Import"}
+          {importing ? `Importing… ${elapsed}s` : relink ? "Relink" : server ? "Review upload" : "Import"}
         </Button>
       </div>
       <AnimatePresence>
         {importing && (
           <motion.div initial={{ height: 0 }} animate={{ height: 2 }} exit={{ height: 0 }} className="relative overflow-hidden bg-canvas-soft-2" role="progressbar" aria-label="Importing" aria-valuetext={`${elapsed} seconds elapsed`}>
-            <motion.div className="absolute inset-y-0 w-1/3 bg-link" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.2, ease: "easeInOut" }} />
+            {reduceMotion ? <div className="absolute inset-0 bg-link/40" /> : <motion.div className="absolute inset-y-0 w-1/3 bg-link" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.2, ease: "easeInOut" }} />}
           </motion.div>
         )}
       </AnimatePresence>
@@ -258,6 +295,7 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
                 <p className="text-caption text-body">Empty cells are always blank.</p>
               </div>
             )}
+            {!server && (
             <div className="rounded-md bg-canvas-soft p-3 shadow-hairline">
               <label className="flex items-center justify-between gap-3">
                 <span className="text-body-sm font-medium">Keep a copy in this browser</span>
@@ -267,6 +305,7 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
                 {store ? "Reopen this project later without finding the file again. Stored only on this device." : "Data is kept until you close this tab. Next time you'll be asked to pick the file again."}
               </p>
             </div>
+            )}
           </div>
         </aside>
         <section className="min-w-0 flex-1 overflow-auto bg-canvas-soft">
@@ -289,12 +328,15 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
             </div>
           ) : (
             <div className="p-4">
-              <div className="mb-3 flex items-center gap-2 text-caption text-body">
-                <Info className="size-3.5" /> Check each column&rsquo;s type. Change it here if Arthur guessed wrong, e.g. codes like “042” that should stay text.
-                {blankCount > 0 && <Badge tone="neutral">{blankCount} blank cells in preview</Badge>}
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-caption text-body">
+                <Info className="size-3.5 shrink-0" />
+                <span className="min-w-0 flex-1">Check each column&rsquo;s type. Change it here if Arthur guessed wrong, e.g. codes like &ldquo;042&rdquo; that should stay text.</span>
+                <span className="font-mono text-caption text-body">First {preview.rows.length.toLocaleString()} rows · {preview.columns.length} columns</span>
+                {blankCount > 0 && <Badge tone="neutral">{blankCount} blank cells in these rows</Badge>}
                 {previewing && <Loader2 className="size-3.5 animate-spin" />}
               </div>
-              <div className="overflow-hidden rounded-md bg-canvas shadow-2">
+              <div className="hairline-over overflow-hidden rounded-md bg-canvas shadow-2">
+                <div className="overflow-x-auto outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-link)]" tabIndex={0} role="region" aria-label="Preview rows. Scroll sideways to see every column.">
                 <table className="w-full border-collapse text-body-sm">
                   <thead className="sticky top-0 bg-canvas">
                     <tr>
@@ -316,17 +358,18 @@ export function LocalImport({ relinkSourceId }: { relinkSourceId?: string } = {}
                     </tr>
                   </thead>
                   <tbody>
-                    {preview.rows.slice(0, 50).map((r, i) => (
+                    {preview.rows.map((r, i) => (
                       <tr key={i} className="even:bg-canvas-soft/60">
                         {r.map((v, j) => (
                           <td key={j} className={cn("max-w-[260px] truncate border-r border-hairline px-3 py-1.5 last:border-r-0", typeof v === "number" && "tabular text-right font-mono text-caption")}>
-                            {v === null ? <span className="font-mono text-caption text-body">blank</span> : String(v)}
+                            {v === null ? <span className="font-mono text-caption text-body">blank</span> : <span title={String(v).length > 30 ? String(v) : undefined}>{String(v)}</span>}
                           </td>
                         ))}
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}

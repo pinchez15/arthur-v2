@@ -9,12 +9,12 @@ import { asUser } from "./db";
 import { destinationLabel, limits } from "./config";
 import { keys, storage } from "./storage";
 
+// No parameter properties: the worker runs this file under Node's strip-only TypeScript.
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
+  status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 

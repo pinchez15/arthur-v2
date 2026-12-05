@@ -1,5 +1,4 @@
 "use client";
-import { toast } from "sonner";
 import { importLocalFile } from "@/lib/client/import";
 import { useWorkspace } from "@/lib/store/workspace";
 
@@ -43,5 +42,4 @@ export async function addSampleDataset(id: string) {
   const file = new File([blob], s.file.split("/").pop()!, { type: "text/csv" });
   const { datasetId } = await importLocalFile(file, { format: "csv", header: true, types: {}, nullValues: [...s.nullValues] }, { name: s.name });
   useWorkspace.getState().setView({ kind: "data", datasetId, tab: "profile" });
-  toast.success(`Added ${s.title}`);
 }

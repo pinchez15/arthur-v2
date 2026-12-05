@@ -28,10 +28,10 @@ export default function Landing() {
         <section className="relative overflow-hidden">
           <div aria-hidden className="mesh pointer-events-none absolute inset-x-0 -top-24 h-[560px]" />
           <div className="relative mx-auto max-w-[1200px] px-6 pb-20 pt-24 text-center">
-            <span className="inline-flex items-center gap-2 rounded-full bg-canvas/80 px-3 py-1 font-mono text-caption text-body shadow-hairline backdrop-blur">
+            <span className="inline-flex items-center gap-2 rounded-full bg-canvas/80 px-3 py-1 text-caption text-body shadow-hairline backdrop-blur">
               <Sparkles className="size-3.5" /> For statistics students and working analysts
             </span>
-            <h1 className="mx-auto mt-6 max-w-3xl text-[56px] font-semibold leading-[1.02] tracking-[-2.8px] text-ink max-sm:text-[40px] max-sm:tracking-[-1.6px]">
+            <h1 className="mx-auto mt-6 max-w-3xl text-display-xl text-ink max-sm:text-display-lg">
               Raw data in. Charts you can explain out.
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-body-lg text-body">

@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, CircleDashed, FileText, Loader2, Redo2, Trash2, Undo2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,6 +17,7 @@ import { OP_LABEL, STEP_GROUPS, StepForm, type Draft } from "./step-forms";
 import { ClusterReview } from "./cluster-review";
 import { SqlStepForm } from "./sql-tab";
 import { ValueText } from "./value-text";
+import { Badge } from "@/components/ui/badge";
 
 /** Columns a step changes in place (rows keep their identity, so before/after can be paired). */
 function changedColumns(d: Draft): string[] | null {
@@ -47,7 +47,8 @@ export interface Preview {
   before: number;
   after: number;
   changed: number | null;
-  sample: { before: unknown; after: unknown }[];
+  sample: { before: unknown; after: unknown; n: number }[];
+  mappings: number;
   newColumns: string[];
   error?: string;
 }
@@ -64,16 +65,18 @@ function usePreview(datasetId: string, draft: Draft | null) {
           const cols = changedColumns(draft);
           let changed: number | null = null;
           let sample: Preview["sample"] = [];
+          let mappings = 0;
           if (cols?.length) {
             const c = cols[0]!;
             const q = `SELECT b.${ident(c)}::VARCHAR AS bv, a.${ident(c)}::VARCHAR AS av FROM (${before.sql}) b JOIN (${after.sql}) a USING (${ident(RID)}) WHERE b.${ident(c)}::VARCHAR IS DISTINCT FROM a.${ident(c)}::VARCHAR`;
-            const r = await engine.query(`SELECT count(*) FROM (${q})`);
+            const r = await engine.query(`SELECT count(*), count(DISTINCT (bv, av)) FROM (${q})`);
             changed = Number(r.rows[0]?.[0] ?? 0);
-            const s = await engine.query(`SELECT bv, av, count(*) n FROM (${q}) GROUP BY ALL ORDER BY n DESC LIMIT 8`);
-            sample = s.rows.map((x) => ({ before: x[0], after: x[1] }));
+            mappings = Number(r.rows[0]?.[1] ?? 0);
+            const s = await engine.query(`SELECT bv, av, count(*) n FROM (${q}) GROUP BY ALL ORDER BY n DESC, bv LIMIT 8`);
+            sample = s.rows.map((x) => ({ before: x[0], after: x[1], n: Number(x[2]) }));
           }
           const newColumns = after.columns.map((c) => c.name).filter((n) => !before.columns.some((c) => c.name === n));
-          return { before: Number(counts.rows[0]?.[0] ?? 0), after: Number(counts.rows[0]?.[1] ?? 0), changed, sample, newColumns };
+          return { before: Number(counts.rows[0]?.[0] ?? 0), after: Number(counts.rows[0]?.[1] ?? 0), changed, sample, mappings, newColumns };
         }
       : null,
     [JSON.stringify(draft), datasetId, project.datasets, engine],
@@ -121,8 +124,8 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
 
   const apply = () => {
     if (!draft || !preview.data) return;
+    // The new row in the step history (with Undo beside it) is the confirmation; no toast to linger.
     applyStep(datasetId, draft, { before: preview.data.before, after: preview.data.after });
-    toast.success(describeStep({ ...draft, id: "", at: 0 } as never), { action: { label: "Undo", onClick: () => useWorkspace.getState().undo(datasetId) } });
     setOp(null);
     setDraft(null);
   };
@@ -180,19 +183,26 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
               return (
                 <motion.li key={s.id} layout initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="group relative flex gap-3 pb-4">
                   <span className={cn("relative z-10 mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px]", applied ? "bg-ink text-white" : "bg-canvas text-body shadow-[inset_0_0_0_1px_var(--color-hairline-strong)]")}>{applied ? i + 1 : <CircleDashed className="size-3" />}</span>
-                  <div className={cn("min-w-0 flex-1", !applied && "opacity-60")}>
-                    <p className="text-caption font-medium text-body">{OP_LABEL[s.op]}</p>
-                    <p className="break-words text-body-sm text-ink">{describeStep(s)}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 text-caption font-medium text-body">
+                      {OP_LABEL[s.op]}
+                      {!applied && (
+                        <Badge tone="neutral" className="gap-1">
+                          <Undo2 className="size-3" aria-hidden /> Undone
+                        </Badge>
+                      )}
+                    </p>
+                    <p className={cn("break-words text-body-sm", applied ? "text-ink" : "text-body line-through decoration-hairline-strong")}>{describeStep(s)}</p>
                     {audit && audit.rowsBefore != null && audit.rowsAfter != null && audit.rowsBefore !== audit.rowsAfter && (
                       <p className="tabular font-mono text-caption text-body">
                         {formatCount(audit.rowsBefore)} → {formatCount(audit.rowsAfter)} rows
                       </p>
                     )}
-                    {!applied && <p className="text-caption text-body">Undone. Redo to bring it back.</p>}
+                    {!applied && <p className="text-caption text-body">Not applied. Use Redo to bring it back.</p>}
                   </div>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Delete step ${i + 1}`} onClick={() => removeStep(datasetId, s.id)}>
+                      <Button variant="ghost" size="icon-sm" className="text-body opacity-60 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Delete step ${i + 1}`} onClick={() => removeStep(datasetId, s.id)}>
                         <Trash2 />
                       </Button>
                     </TooltipTrigger>
@@ -271,7 +281,12 @@ function PreviewPanel({ draft, preview, onApply }: { draft: Draft | null; previe
           {friendlyError(preview.error)}
         </p>
       ) : p ? (
-        <div className={cn("mt-3 grid gap-4 transition-opacity", preview.loading && "opacity-60")}>
+        <div className="relative mt-3 grid gap-4" aria-busy={preview.loading}>
+          {preview.loading && (
+            <span className="absolute right-0 top-0 inline-flex items-center gap-1.5 text-caption text-body" role="status">
+              <Loader2 className="size-3 animate-spin" aria-hidden /> Updating
+            </span>
+          )}
           <div className="flex flex-wrap gap-6">
             <div>
               <p className="text-caption text-body">Rows</p>
@@ -294,13 +309,17 @@ function PreviewPanel({ draft, preview, onApply }: { draft: Draft | null; previe
             )}
           </div>
           {p.sample.length > 0 && (
-            <div className="overflow-hidden rounded-md bg-canvas shadow-2">
+            <div className="hairline-over overflow-hidden rounded-md bg-canvas shadow-2">
               <table className="w-full text-body-sm">
+                <caption className="border-b border-hairline px-3 py-2 text-left text-caption text-body">
+                  {p.mappings > p.sample.length ? `The ${p.sample.length} most common of ${formatCount(p.mappings)} changes` : `All ${p.sample.length} change${p.sample.length === 1 ? "" : "s"}`}, with the rows each one affects
+                </caption>
                 <thead>
                   <tr className="border-b border-hairline bg-canvas-soft text-left">
-                    <th className="px-3 py-1.5 font-mono text-caption font-medium text-body">Before</th>
-                    <th className="w-6" />
-                    <th className="px-3 py-1.5 font-mono text-caption font-medium text-body">After</th>
+                    <th scope="col" className="px-3 py-1.5 font-mono text-caption font-medium text-body">Before</th>
+                    <th className="w-6" aria-hidden />
+                    <th scope="col" className="px-3 py-1.5 font-mono text-caption font-medium text-body">After</th>
+                    <th scope="col" className="px-3 py-1.5 text-right font-mono text-caption font-medium text-body">Rows</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -311,6 +330,7 @@ function PreviewPanel({ draft, preview, onApply }: { draft: Draft | null; previe
                         <ArrowRight className="size-3" />
                       </td>
                       <td className="px-3 py-1.5 font-mono text-caption">{s.after === null ? <span className="text-body">blank</span> : <ValueText value={String(s.after)} />}</td>
+                      <td className="tabular px-3 py-1.5 text-right font-mono text-caption text-body">{formatCount(s.n)}</td>
                     </tr>
                   ))}
                 </tbody>

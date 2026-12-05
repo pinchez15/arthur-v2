@@ -8,7 +8,8 @@ export function Checkbox({ className, ...props }: React.ComponentProps<typeof C.
   return (
     <C.Root
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-hairline-strong bg-canvas data-[state=checked]:border-ink data-[state=checked]:bg-ink data-[state=indeterminate]:border-ink data-[state=indeterminate]:bg-ink text-white",
+        // The ::before extends the hit target to 24 px without changing the 16 px box.
+        "relative inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] before:absolute before:-inset-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link focus-visible:ring-offset-2 border border-hairline-strong bg-canvas data-[state=checked]:border-ink data-[state=checked]:bg-ink data-[state=indeterminate]:border-ink data-[state=indeterminate]:bg-ink text-white",
         className,
       )}
       {...props}
