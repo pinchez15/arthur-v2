@@ -3,37 +3,8 @@
 // delete the project and sign out. Skipped unless a Clerk test account is configured
 // (E2E_CLERK_EMAIL / E2E_CLERK_PASSWORD; a +clerk_test address verifies with code 424242).
 import path from "node:path";
-import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-
-const envFile = path.resolve(import.meta.dirname, "../.env.e2e.local");
-const fromFile = (() => {
-  try {
-    return Object.fromEntries(readFileSync(envFile, "utf8").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-  } catch {
-    return {} as Record<string, string>;
-  }
-})();
-const email = process.env.E2E_CLERK_EMAIL ?? fromFile.E2E_CLERK_EMAIL;
-const password = process.env.E2E_CLERK_PASSWORD ?? fromFile.E2E_CLERK_PASSWORD;
-const samples = path.resolve(import.meta.dirname, "../public/samples");
-
-async function signIn(page: Page) {
-  await page.goto("/projects");
-  await page.getByRole("button", { name: "Sign in for server projects" }).click();
-  await page.getByLabel(/email/i).first().fill(email!);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel(/password/i).first().fill(password!);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  // A new device may be asked for an email code; +clerk_test addresses accept 424242.
-  const code = page.getByRole("textbox", { name: /verification code/i });
-  await Promise.race([page.waitForURL(/localhost:\d+\/projects/, { timeout: 30_000 }), code.waitFor({ timeout: 30_000 })]);
-  if (await code.isVisible()) {
-    await code.click();
-    await page.keyboard.type("424242");
-  }
-  await page.waitForURL(/localhost:\d+\/projects/, { timeout: 30_000 });
-}
+import { expect, test } from "@playwright/test";
+import { email, password, samples, signIn } from "./helpers";
 
 test.skip(!email || !password, "No Clerk test account configured");
 

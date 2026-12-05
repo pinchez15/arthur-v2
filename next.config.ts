@@ -5,7 +5,10 @@ const config: NextConfig = {
   turbopack: { root: import.meta.dirname },
   serverExternalPackages: ["@duckdb/node-api", "postgres"],
   // The server engine loads vendored extensions from disk (D31); ship them with the API functions.
-  outputFileTracingIncludes: { "/api/**/*": ["./vendor/duckdb-ext/**/*"] },
+  // The Linux binding loads libduckdb.so at runtime, which file tracing can't see.
+  outputFileTracingIncludes: {
+    "/api/**/*": ["./vendor/duckdb-ext/**/*", "./node_modules/.pnpm/@duckdb+node-bindings-linux-x64@*/node_modules/@duckdb/node-bindings-linux-x64/*"],
+  },
   async headers() {
     return [
       {

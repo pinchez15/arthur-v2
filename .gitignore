@@ -15,3 +15,5 @@ public/duckdb/
 .vercel/
 supabase/.temp/
 vendor/
+.vercel
+.env*

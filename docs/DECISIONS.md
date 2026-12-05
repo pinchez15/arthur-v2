@@ -12,7 +12,7 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 | D6 | 2026-12-04 | Server limits default to 2 GB per file, 5 GB per account, 60 query-minutes a day, and 90-day inactivity retention. All are config | §14 Q3 | §14 |
 | D7 | 2026-12-04 | No Docker on the build machine, so dev and test use local Postgres with an `auth.jwt()` shim plus a filesystem storage adapter. Clerk, Supabase Storage and the hosted worker are verified only once keys exist | Environment | — |
 | D8 | 2026-12-04 | Sample datasets are generated or public-domain (Palmer Penguins, CC0) and bundled, so local mode works offline | §11 gate | §11 gap |
-| D9 | 2026-12-04 | *(Orchestration and isolation revised by D30.)* Architecture adopts the Codex rival's core (stack-v2 round 1): Vercel (web + control API), Clerk, Supabase Postgres (RLS) + Storage (presigned S3 multipart, server-issued part grants), Inngest Connect for dispatch and wake-up, a native-DuckDB worker on Linux (EC2) where a trusted coordinator stages inputs and runs parsing + SQL in a fresh networkless gVisor sandbox with cgroup limits | My candidate-1 scored 48 and was blocked on isolation, wake-up and ownership; the rival's design covers all three | §7.1, §7.2, §9 |
+| D9 | 2026-12-04 | *(Superseded by D31: server work runs in Vercel functions.)* Architecture adopts the Codex rival's core (stack-v2 round 1): Vercel (web + control API), Clerk, Supabase Postgres (RLS) + Storage (presigned S3 multipart, server-issued part grants), Inngest Connect for dispatch and wake-up, a native-DuckDB worker on Linux (EC2) where a trusted coordinator stages inputs and runs parsing + SQL in a fresh networkless gVisor sandbox with cgroup limits | My candidate-1 scored 48 and was blocked on isolation, wake-up and ownership; the rival's design covers all three | §7.1, §7.2, §9 |
 | D10 | 2026-12-04 | Both engines are pinned to DuckDB core v1.5.4 (08e34c447b): `@duckdb/duckdb-wasm` 1.33.1-dev57.0 and `@duckdb/node-api` 1.5.4-r.1. A version probe test fails CI if they drift | Parity of local and server results | §7.5, §11 |
 | D11 | 2026-12-04 | On macOS dev the sandbox is a credential-free child process (empty env, job-dir cwd, DuckDB `allowed_directories` + lockdown, deadline kill). gVisor/cgroups apply only on the Linux worker image and are verified there | gVisor is Linux-only | §9 |
 | D12 | 2026-12-05 | Chart palette is the validated dataviz reference instance (adjacent CVD ΔE ≥ 11.8). Four hues are under 3:1 on white, so every chart has a non-colour path to its values: "Show the numbers" (sheet and story), optional direct labels, and legends. The palette lives in `lib/design/tokens.ts`, mirrored as `--color-chart-*` and tested for drift | Colour-safe charts without a brand palette in DESIGN.md | §7.5, §8 |
@@ -201,3 +201,58 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 | Query time | One worker-hour spread over 4 slots | ≈ $0.04 per query-hour at full use; ≈ $0.16 per query-hour at 25% use (the realistic pilot figure) |
 
 The D6 defaults (5 GB per account, 60 query-minutes a day) work out to roughly $0.20 a month in storage and at most $0.16 a day in query time per active user, against a fixed worker cost of about $128 a month.
+
+## D31. Standard stack: server compute runs in Vercel functions (supersedes D9's worker host, D11, D16, D26, D30)
+
+**Nate's direction (2026-12-04):** use the standard stack, which is Clerk, Supabase and Vercel, and finish the app. There is no separate worker host.
+
+**Where server work runs.**
+- **Ingest** runs in the upload-complete route's `after()`, in the same function, with `maxDuration` 800 s on Pro and a 720 s ingest deadline (`ARTHUR_INGEST_DEADLINE_MS`).
+- **Queries and exports** run in their own routes (120 s).
+- **A Vercel cron** (`/api/cron/sweep`, every 5 minutes, `CRON_SECRET`) does the background work:
+  - resumes ingests that a crashed or timed-out function left queued or leased (same lease, attempt and fence rules as D18 and D27);
+  - sweeps purges;
+  - expires stale uploads;
+  - retires projects past retention.
+- Function memory is Vercel's Performance tier. Each job gets `ARTHUR_ENGINE_MEMORY_MB`.
+
+**The engine** (`lib/server/engine.ts`). Each job gets a fresh in-memory native DuckDB:
+- **No credentials in the engine.** Inputs are Supabase signed links to single objects (they answer HEAD and ranged GET), or exact paths on filesystem storage in development. A link grants read access to that one object for the job's duration.
+- **Lockdown.**
+  - `allowed_paths` lists exactly those inputs, and ingest and export may also write their own work directory.
+  - External access is off, configuration is locked, and persistent secrets are off.
+  - Extensions are vendored at build time for the deploy platform; they are never downloaded at run time.
+- **Guard.** Untrusted SQL must pass the shape guard (one SELECT, no table functions) in the same engine.
+- **Limits.**
+  - Memory, threads and temp spill are capped.
+  - The deadline interrupts the running statement.
+  - Results are capped by rows and bytes.
+- **Tests.** `lib/server/engine.test.ts` covers:
+  - refusals: file reads, globbing, `duckdb_secrets()`, attach, install, set;
+  - lockdown for trusted SQL;
+  - another link on the same host is denied;
+  - CPU and memory bombs;
+  - type parity with NativeEngine;
+  - CSV-to-Parquet ingest;
+  - export.
+
+**Storage.**
+- Derived copies are Parquet (zstd), read in place by range requests.
+- Originals are read in place during ingest, with no local copy.
+- Uploads use Supabase Storage's S3 protocol in session-token mode: access key = project ref, secret = anon key, token = service-role key. The server presigns size-bound part URLs, so the browser never holds a credential.
+
+**What this gives up compared with D26.** There is no OS-level sandbox: a DuckDB memory-safety bug could expose another request in the same function instance. This is accepted for the pilot. The engine holds no credentials, reads only signed single-object links and is locked down. If that changes, Vercel Sandbox (Firecracker microVMs) is the in-stack upgrade path.
+
+**Database.**
+- Migrations 0009 and 0010 make hosted Supabase safe:
+  - the Data API roles (anon, authenticated) have no access to Arthur's tables, sequences or functions;
+  - `requesting_user()` reads the claims Arthur's server sets, without Supabase's `auth` schema.
+- The RLS and flow suites pass against the hosted project with two accounts.
+
+**Auth.**
+- Clerk runs as a keyless development instance; its claim link is in `.clerk/.tmp/keyless.json`.
+- Sign-in and sign-up are combined.
+- Clerk's middleware runs only on `/api`, `/sign-in` and `/sign-out`.
+- The browser client loads only for someone who has signed in on that browser, and keeps the one-minute session token fresh. A visitor who only uses local projects never contacts Clerk, and the offline and privacy e2e test checks this.
+
+**Inngest** is not used. The job table plus `after()` plus the cron covers durability and retries at pilot scale.

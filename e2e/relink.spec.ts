@@ -10,6 +10,7 @@ test("relink refuses a mismatched file, then reconnects the original", async ({ 
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500); // let the manifest save settle
 
   // Simulate cleared site data for this source: drop its table, then reopen the project.
@@ -60,6 +61,7 @@ test("a crash between importing a relinked file and saving the project keeps the
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   const [live] = await srcTables(page);
   expect(live).toBeTruthy();
@@ -87,6 +89,7 @@ test("relinking a different file with the same columns asks first", async ({ pag
   await page.getByRole("button", { name: "Try the penguins dataset" }).click();
   await page.waitForURL(/\/p\//);
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   await page.evaluate(async () => {
     const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<{ rows: unknown[][] }>; dropTable(t: string): Promise<void> } }).__arthurEngine;

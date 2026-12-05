@@ -16,7 +16,7 @@ Key PRD constraints:
 
 ## Stack
 
-The CappaWork defaults apply again now that Arthur has a backend: pnpm (`ignore-scripts=true`), Next.js App Router with strict TypeScript, Clerk, Supabase Postgres and Storage (RLS scoped to the Clerk user id), Inngest, Tailwind, shadcn/ui and Vercel. Arthur adds Motion (`motion/react`), DuckDB-Wasm for local mode and Vega-Lite for charts. The server analytical engine and its host are still undecided; see `hillclimb/issues/stack-v2/`.
+The CappaWork defaults apply again now that Arthur has a backend: pnpm (`ignore-scripts=true`), Next.js App Router with strict TypeScript, Clerk, Supabase Postgres and Storage (RLS scoped to the Clerk user id), Tailwind, shadcn/ui and Vercel. Arthur adds Motion (`motion/react`), DuckDB-Wasm for local mode and Vega-Lite for charts. Server-mode parsing and SQL run in Vercel functions on native DuckDB over Supabase signed links (D31 in `docs/DECISIONS.md`); deploy notes are in `docs/DEPLOY.md`.
 
 ## Design
 

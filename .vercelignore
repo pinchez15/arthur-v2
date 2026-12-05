@@ -1,0 +1,14 @@
+.env
+.env*.local
+.clerk
+.data
+.next
+node_modules
+vendor
+public/duckdb
+test-results
+playwright-report
+supabase/.temp
+bench/results/*.json
+spikes
+hillclimb
