@@ -67,6 +67,8 @@ export async function sendParts(plan: UploadPlan, file: File, onProgress: (sent:
           return null;
         });
         if (res?.ok) break;
+        // Storage refusing the size is not a connection problem; retrying won't help.
+        if (res?.status === 413) throw new Error("Storage refused this file because it is larger than it accepts. Nothing more was sent; delete the upload or use a local project.");
         if (attempt >= 3) throw new Error(`Part ${n} failed to upload. Check your connection and resume.`);
         await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
       }

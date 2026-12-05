@@ -151,6 +151,8 @@ export async function runEngineJob(job: EngineJob): Promise<EngineResult> {
     const msg = (e instanceof Error ? e.message : String(e)).split("\n")[0]!.slice(0, 500);
     if (timedOut) return { ok: false, kind: "timeout", reason: `The query took longer than ${Math.round(L.deadlineMs / 1000)} seconds and was stopped.` };
     if (stopped) return { ok: false, kind: "error", reason: "The job was stopped." };
+    if (/No space left|ENOSPC|disk is full|Disk full/i.test(msg))
+      return { ok: false, kind: "too_large", reason: "This file's processed copy is larger than a server import can hold. Split the file or use a local project." };
     if (/Out of Memory|could not allocate|max_temp_directory_size|temp directory/i.test(msg))
       return { ok: false, kind: "too_large", reason: "This needs more memory or scratch space than a server job allows. Filter or summarize the data first." };
     return { ok: false, kind: "error", reason: msg };

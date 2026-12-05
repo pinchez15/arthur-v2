@@ -11,6 +11,7 @@ Arthur runs on the standard stack: Vercel (app and server compute), Supabase (Po
 | Files | Supabase Storage, private bucket `arthur` |
 | Accounts | Clerk keyless development instance. Claim it from the `claim_url` in `.clerk/.tmp/keyless.json` (local, gitignored) |
 | Housekeeping | Vercel cron `/api/cron/sweep` every 5 minutes |
+| Storage limits | Project file size limit 5 GiB (Storage settings; Supabase's 50 MB default also caps multipart uploads). Bucket `arthur` limit 2 GiB, matching `ARTHUR_MAX_FILE_BYTES` |
 
 ## Environment variables
 
@@ -58,6 +59,11 @@ E2E_BASE=https://arthur-blond-six.vercel.app pnpm exec playwright test
 ```
 
 The server e2e tests sign in as a Clerk test user from `.env.e2e.local` (`E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`; `+clerk_test` addresses verify with code 424242). `e2e/server-large.spec.ts` also needs `E2E_LARGE_FILE`, a CSV over 1 GB.
+
+## Known limits
+
+- **Ingest scratch.** An import writes its Parquet copy to the function's `/tmp` before storing it, so the processed copy must fit there. CSVs compress several-fold, so this is rarely the binding limit below the 2 GB file cap. A file that doesn't fit fails with a clear message and nothing is kept.
+- **Isolation.** It comes from the engine itself, not the OS (D31).
 
 ## Moving to production keys
 
