@@ -1,0 +1,145 @@
+"use client";
+// Vega rendering under a strict CSP: specs are compiled to Vega, parsed with { ast: true } and
+// evaluated by the expression interpreter (no `new Function`), with a loader that refuses every URL.
+import * as vega from "vega";
+import { compile } from "vega-lite";
+import { expressionInterpreter } from "vega-interpreter";
+import { Handler } from "vega-tooltip";
+import type { ChartQuery } from "@/lib/query/chart";
+import type { Worksheet } from "@/lib/model/schema";
+import { d3Format } from "@/lib/query/chart";
+import { vegaConfig } from "./theme";
+import { joinGeo, loadGeo } from "./geo";
+
+const refusingLoader = {
+  ...vega.loader(),
+  load: () => Promise.reject(new Error("Arthur charts never load external data")),
+  sanitize: () => Promise.reject(new Error("Arthur charts never load external data")),
+  http: () => Promise.reject(new Error("blocked")),
+  file: () => Promise.reject(new Error("blocked")),
+} as unknown as vega.Loader;
+
+export interface Built {
+  spec: Record<string, unknown>;
+  values: Record<string, unknown>[];
+  unmatched: string[];
+}
+
+/** Final Vega-Lite spec + data for a compiled worksheet. */
+export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<string, unknown>[], opts: { width?: number; height?: number; forExport?: boolean } = {}): Promise<Built> {
+  const spec: Record<string, unknown> = structuredClone(q.spec);
+  const fmt = d3Format(w.format.numberFormat);
+  let data = values;
+  let unmatched: string[] = [];
+  if (w.chart === "map") {
+    const geo = w.geo ?? "us_states";
+    const j = joinGeo(geo, await loadGeo(geo), values as { x: unknown; c: unknown }[]);
+    data = j.features as unknown as Record<string, unknown>[];
+    unmatched = j.unmatched;
+    // Regions with no data are drawn neutral, never as zero.
+    delete spec.mark;
+    spec.layer = [
+      { mark: { type: "geoshape", fill: "#efefef", stroke: "#ffffff", strokeWidth: 0.5 }, encoding: { tooltip: [{ field: "properties.name", type: "nominal", title: q.labels.xTitle }] } },
+      {
+        transform: [{ filter: "datum.properties.matched && datum.properties.c != null" }],
+        mark: { type: "geoshape", stroke: "#ffffff", strokeWidth: 0.5 },
+        encoding: {
+          color: { field: "properties.c", type: "quantitative", title: q.labels.colorTitle, ...(fmt ? { legend: { format: fmt } } : {}) },
+          tooltip: [
+            { field: "properties.name", type: "nominal", title: q.labels.xTitle },
+            { field: "properties.c", type: "quantitative", title: q.labels.colorTitle, format: fmt ?? ",.4~g" },
+          ],
+        },
+      },
+    ];
+  }
+  if (fmt) applyFormat(spec, fmt);
+  angleLabels(spec, data);
+  if (w.format.showLabels) addLabels(spec, w, fmt);
+  if (opts.width) spec.width = opts.width;
+  if (opts.height) spec.height = opts.height;
+  if (opts.forExport) spec.autosize = { type: "fit", contains: "padding" };
+  spec.config = vegaConfig({ palette: w.format.palette, forExport: opts.forExport });
+  if (w.format.color && (w.chart === "bar" || w.chart === "line" || w.chart === "area" || w.chart === "histogram" || w.chart === "scatter")) {
+    const c = spec.config as Record<string, Record<string, unknown>>;
+    c.bar!.fill = w.format.color;
+    c.line!.stroke = w.format.color;
+    c.area!.fill = w.format.color;
+    c.point!.fill = w.format.color;
+  }
+  return { spec, values: data, unmatched };
+}
+
+/** Horizontal category labels when they fit; angled only when there are many or long ones. */
+function angleLabels(spec: Record<string, unknown>, values: Record<string, unknown>[]) {
+  const visit = (enc: Record<string, Record<string, unknown>> | undefined) => {
+    const x = enc?.x;
+    if (!x || (x.type !== "nominal" && x.type !== "ordinal")) return;
+    const labels = new Set(values.map((v) => String(v[x.field as string] ?? "")));
+    const longest = Math.max(0, ...[...labels].map((l) => l.length));
+    const angle = labels.size <= 6 || (labels.size <= 12 && longest <= 8) ? 0 : -40;
+    x.axis = { labelAngle: angle, ...(angle ? { labelAlign: "right" } : {}), ...((x.axis as object) ?? {}) };
+  };
+  visit(spec.encoding as never);
+  for (const l of (spec.layer as Record<string, unknown>[] | undefined) ?? []) visit(l.encoding as never);
+}
+
+function applyFormat(spec: Record<string, unknown>, fmt: string) {
+  const enc = (spec.encoding ?? {}) as Record<string, Record<string, unknown>>;
+  for (const ch of ["x", "y"] as const) {
+    const e = enc[ch];
+    if (e && e.type === "quantitative") e.axis = { ...((e.axis as object) ?? {}), format: fmt };
+  }
+}
+
+function addLabels(spec: Record<string, unknown>, w: Worksheet, fmt?: string) {
+  if (!(w.chart === "bar" || w.chart === "line") || spec.layer) return;
+  const enc = spec.encoding as Record<string, Record<string, unknown>> | undefined;
+  if (!enc) return;
+  const horizontal = enc.x?.type === "quantitative";
+  const measure = horizontal ? "x" : "y";
+  const mark = spec.mark;
+  delete spec.mark;
+  const encoding = spec.encoding;
+  delete spec.encoding;
+  spec.layer = [
+    { mark, encoding },
+    {
+      mark: { type: "text", ...(horizontal ? { align: "left", dx: 4 } : { baseline: "bottom", dy: -4 }), color: "#171717" },
+      encoding: { ...(encoding as object), text: { field: enc[measure]!.field, type: "quantitative", format: fmt ?? ",.4~g" }, color: undefined },
+    },
+  ];
+}
+
+export async function renderChart(el: HTMLElement, built: Built, opts: { renderer?: "svg" | "canvas"; tooltip?: boolean } = {}) {
+  const vgSpec = compile(built.spec as never).spec;
+  const runtime = vega.parse(vgSpec, undefined, { ast: true });
+  const view = new vega.View(runtime, {
+    renderer: opts.renderer ?? "svg",
+    container: el,
+    hover: true,
+    loader: refusingLoader,
+    expr: expressionInterpreter,
+    logLevel: vega.Warn,
+  } as vega.ViewOptions & { expr: unknown });
+  if (opts.tooltip !== false) view.tooltip(new Handler({ theme: "light", offsetX: 12, offsetY: 12 }).call);
+  view.data("table", built.values);
+  await view.runAsync();
+  return view;
+}
+
+/** Off-screen render for export (PNG/SVG), independent of what's on screen. */
+export async function exportChart(built: Built, format: "png" | "svg", scale = 2): Promise<Blob> {
+  const vgSpec = compile(built.spec as never).spec;
+  const runtime = vega.parse(vgSpec, undefined, { ast: true });
+  const view = new vega.View(runtime, { renderer: "none", loader: refusingLoader, expr: expressionInterpreter } as vega.ViewOptions & { expr: unknown });
+  view.data("table", built.values);
+  await view.runAsync();
+  try {
+    if (format === "svg") return new Blob([await view.toSVG()], { type: "image/svg+xml" });
+    const url = await view.toImageURL("png", scale);
+    return await (await fetch(url)).blob();
+  } finally {
+    view.finalize();
+  }
+}

@@ -14,7 +14,7 @@ let dsSql: string;
 
 beforeAll(async () => {
   db = await NativeEngine.open();
-  await db.run(importSql("src_bench", path.resolve("tests/fixtures/bench-10k.csv"), { format: "csv", header: true, types: { id: "BIGINT", value: "BIGINT" } }));
+  await db.run(importSql("src_bench", path.resolve("tests/fixtures/bench-10k.csv"), { format: "csv", header: true, nullValues: [], types: { id: "BIGINT", value: "BIGINT" } }));
   cols = await db.describe("SELECT * EXCLUDE (__rid) FROM src_bench LIMIT 0");
   const p = projectWith([{ id: "s", table: "src_bench", columns: cols }], [{ id: "d" }]);
   dsSql = (await compileDataset(p, "d")).sql;

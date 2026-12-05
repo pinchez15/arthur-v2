@@ -1,0 +1,23 @@
+// Drives the local-mode happy path and reports console errors. Usage: node spikes/smoke.mjs [baseUrl]
+import { chromium } from "@playwright/test";
+const base = process.argv[2] ?? "http://localhost:3210";
+const out = "/private/tmp/claude-501/s/972723630982/scratchpad/smoke";
+import { mkdirSync } from "node:fs";
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const errors = [];
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message));
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+await page.goto(`${base}/projects`);
+await page.waitForTimeout(800);
+await shot("01-projects-empty");
+await page.goto(`${base}/projects?sample=penguins`);
+await page.waitForURL(/\/p\//, { timeout: 30000 });
+await page.getByText("Things to check").waitFor({ timeout: 30000 }).catch(() => {});
+await page.waitForTimeout(1500);
+await shot("02-profile");
+console.log("URL", page.url());
+console.log(errors.slice(0, 20).join("\n"));
+await browser.close();

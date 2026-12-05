@@ -16,6 +16,7 @@ export function readerSql(path: string, o: ImportOptions, opts: { sampleOnly?: b
         `header = ${o.header ? "true" : "false"}`,
         delim ? `delim = ${str(delim)}` : null,
         o.dateFormat ? `dateformat = ${str(o.dateFormat)}` : null,
+        o.nullValues?.length ? `nullstr = [${[...o.nullValues, ""].map(str).join(", ")}]` : null,
         `sample_size = ${opts.sampleOnly ? 2048 : 20480}`,
         "ignore_errors = false",
         "null_padding = true",
@@ -28,13 +29,13 @@ export function readerSql(path: string, o: ImportOptions, opts: { sampleOnly?: b
     case "json":
       return `read_json_auto(${p}, format = 'auto', records = 'auto')`;
     case "xlsx":
-      // XLSX is converted to CSV before it reaches DuckDB (SheetJS in a worker), so it is read as CSV.
-      return `read_csv(${p}, header = ${o.header ? "true" : "false"}${typeArg})`;
+      // DuckDB's excel extension (vendored for the browser, pre-installed for the server sandbox).
+      return `read_xlsx(${p}, header = ${o.header ? "true" : "false"}${o.sheet ? `, sheet = ${str(o.sheet)}` : ""}, all_varchar = false, ignore_errors = true)`;
   }
 }
 
-export function importSql(table: string, path: string, o: ImportOptions): string {
-  return `CREATE OR REPLACE TABLE ${ident(table)} AS SELECT (row_number() OVER () - 1)::BIGINT AS ${ident(RID)}, * FROM ${readerSql(path, o)}`;
+export function importSql(table: string, path: string, o: ImportOptions, opts: { temp?: boolean } = {}): string {
+  return `CREATE OR REPLACE ${opts.temp ? "TEMP " : ""}TABLE ${ident(table)} AS SELECT (row_number() OVER () - 1)::BIGINT AS ${ident(RID)}, * FROM ${readerSql(path, o)}`;
 }
 
 export function previewSql(path: string, o: ImportOptions, limit = 100): string {
@@ -50,4 +51,9 @@ export function formatOf(fileName: string): ImportOptions["format"] | null {
   if (ext === "json" || ext === "jsonl" || ext === "ndjson") return "json";
   if (ext === "xlsx" || ext === "xls") return "xlsx";
   return null;
+}
+
+/** Extensions a format needs loaded before reading. */
+export function extensionFor(format: ImportOptions["format"]): string | null {
+  return format === "parquet" ? "parquet" : format === "json" ? "json" : format === "xlsx" ? "excel" : null;
 }

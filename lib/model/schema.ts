@@ -22,6 +22,8 @@ export const ImportOptions = z.object({
   /** strftime-style date format override, e.g. %d/%m/%Y for day-first locales. */
   dateFormat: z.string().max(32).optional(),
   sheet: z.string().optional(),
+  /** Text that means "blank", e.g. NA, N/A, null. */
+  nullValues: z.array(z.string().max(16)).max(8).default([]),
   /** User type overrides by column name. */
   types: z.record(z.string(), ColumnType).default({}),
 });
@@ -286,3 +288,4 @@ export function emptyProject(name: string, mode: "local" | "server", id = newId(
   const now = Date.now();
   return Project.parse({ manifestVersion: MANIFEST_VERSION, id, name, mode, createdAt: now, updatedAt: now });
 }
+

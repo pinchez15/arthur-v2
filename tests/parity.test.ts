@@ -21,8 +21,8 @@ beforeAll(async () => {
   native = await NativeEngine.open();
   wasm = await WasmEngine.open();
   for (const e of engines()) {
-    await e.run(importSql("src_students", path.resolve("tests/fixtures/students.csv"), { format: "csv", header: true, types: {} }));
-    await e.run(importSql("src_bench", path.resolve("tests/fixtures/bench-10k.csv"), { format: "csv", header: true, types: { id: "BIGINT", value: "BIGINT" } }));
+    await e.run(importSql("src_students", path.resolve("tests/fixtures/students.csv"), { format: "csv", header: true, nullValues: [], types: {} }));
+    await e.run(importSql("src_bench", path.resolve("tests/fixtures/bench-10k.csv"), { format: "csv", header: true, nullValues: [], types: { id: "BIGINT", value: "BIGINT" } }));
   }
   studentCols = await native.describe("SELECT * EXCLUDE (__rid) FROM src_students LIMIT 0");
   benchCols = await native.describe("SELECT * EXCLUDE (__rid) FROM src_bench LIMIT 0");
@@ -81,5 +81,20 @@ describe("chart parity on the benchmark fixture", () => {
     const ds = await compileDataset(p, "d");
     const q = compileChart({ worksheet: { ...base, ...w } as Worksheet, datasetSql: ds.sql, columns: ds.columns, calcFields: [{ id: "c", name: "band", expr: 'IF(value > 50, "hi", "lo")' }] });
     await same(q.sql);
+  });
+});
+
+// Analysis queries must not depend on extensions the browser doesn't load (json, etc.).
+describe("analysis SQL parity (no extensions)", () => {
+  it("profile, distributions and clusters match on the survey sample", async () => {
+    const { profileSql, distributionsSql } = await import("@/lib/analysis/profile");
+    const { clusterSql } = await import("@/lib/analysis/cluster");
+    for (const e of engines()) await e.run(importSql("src_survey", path.resolve("public/samples/course_survey.csv"), { format: "csv", header: true, nullValues: ["N/A", "-"], types: {} }));
+    const cols = await native.describe("SELECT * EXCLUDE (__rid) FROM src_survey LIMIT 0");
+    const sql = (await compileDataset(projectWith([{ id: "s", table: "src_survey", columns: cols }], [{ id: "d" }]), "d")).sql;
+    await same(profileSql(sql, cols));
+    await same(`${distributionsSql(sql, cols)} ORDER BY 1, 3 DESC, 2`);
+    await same(clusterSql(sql, "major", "fingerprint"));
+    await same(clusterSql(sql, "major", "typo"));
   });
 });

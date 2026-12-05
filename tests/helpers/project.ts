@@ -9,7 +9,7 @@ export function projectWith(sources: { id: string; table: string; columns: Colum
       name: s.id,
       fileName: `${s.id}.csv`,
       size: 0,
-      options: { format: "csv", header: true, types: {} },
+      options: { format: "csv", header: true, nullValues: [], types: {} },
       table: s.table,
       columns: s.columns,
       rowCount: s.rowCount ?? 0,

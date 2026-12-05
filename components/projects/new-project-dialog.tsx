@@ -1,0 +1,113 @@
+"use client";
+import { useState } from "react";
+import { motion } from "motion/react";
+import { Check, Cloud, GraduationCap, Laptop } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+
+export interface NewProjectInput {
+  name: string;
+  mode: "local" | "server";
+  assignment: boolean;
+}
+
+export function NewProjectDialog({
+  open,
+  onOpenChange,
+  onCreate,
+  serverAvailable,
+  serverReason,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onCreate: (p: NewProjectInput) => void;
+  serverAvailable: boolean;
+  serverReason?: string;
+}) {
+  const [name, setName] = useState("");
+  const [mode, setMode] = useState<"local" | "server">("local");
+  const [assignment, setAssignment] = useState(false);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onCreate({ name: name.trim() || "Untitled project", mode, assignment });
+    setName("");
+  };
+  const options = [
+    { id: "local" as const, icon: Laptop, title: "On this device", body: "Runs in your browser. Nothing is uploaded and no account is needed. Best for files up to about 1 GB.", tag: "Recommended" },
+    { id: "server" as const, icon: Cloud, title: "On Arthur's servers", body: "For larger files. Needs a personal account; you'll confirm before any file uploads.", tag: serverAvailable ? undefined : "Sign in required" },
+  ];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl">
+        <form onSubmit={submit} className="grid gap-5">
+          <DialogHeader>
+            <DialogTitle>New project</DialogTitle>
+            <DialogDescription>Projects are private to you. You can export a backup at any time.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="project-name">Name</Label>
+            <Input id="project-name" autoFocus placeholder="e.g. STAT 101 — Lab 3" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+          </div>
+          <fieldset className="grid gap-2">
+            <legend className="mb-1.5 text-body-sm font-medium">Where should your data be processed?</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {options.map((o) => {
+                const disabled = o.id === "server" && !serverAvailable;
+                const selected = mode === o.id;
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={disabled}
+                    onClick={() => setMode(o.id)}
+                    className={cn(
+                      "relative grid gap-2 rounded-md bg-canvas p-4 text-left shadow-hairline transition-shadow duration-150",
+                      selected ? "shadow-[0_0_0_2px_var(--color-ink)]" : "hover:shadow-[0_0_0_1px_var(--color-hairline-strong)]",
+                      disabled && "cursor-not-allowed opacity-60",
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <o.icon className="size-4" />
+                      {selected ? (
+                        <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="inline-flex size-5 items-center justify-center rounded-full bg-ink text-white">
+                          <Check className="size-3" />
+                        </motion.span>
+                      ) : (
+                        o.tag && <span className="font-mono text-caption text-body">{o.tag}</span>
+                      )}
+                    </div>
+                    <span className="text-body-sm font-medium">{o.title}</span>
+                    <span className="text-caption text-body">{o.body}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {!serverAvailable && serverReason && <p className="text-caption text-body">{serverReason}</p>}
+          </fieldset>
+          <label className="flex items-start gap-3 rounded-md bg-canvas-soft p-4 shadow-hairline">
+            <GraduationCap className="mt-0.5 size-4 shrink-0" />
+            <span className="grid flex-1 gap-0.5">
+              <span className="text-body-sm font-medium">I&rsquo;m working on an assignment</span>
+              <span className="text-caption text-body">Adds a guided checklist: check data, clean, choose a chart, explain it, export.</span>
+            </span>
+            <Switch checked={assignment} onCheckedChange={setAssignment} aria-label="Assignment mode" />
+          </label>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Create project
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -51,7 +51,7 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
   return new Promise((resolve) => {
     const child = spawn(cmd[0]!, cmd.slice(1), {
       cwd: job.jobDir,
-      env: {}, // no credentials, no config, nothing inherited
+      env: {} as NodeJS.ProcessEnv, // no credentials, no config, nothing inherited
       stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "";

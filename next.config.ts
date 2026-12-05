@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   reactStrictMode: true,
+  turbopack: { root: import.meta.dirname },
   serverExternalPackages: ["@duckdb/node-api", "postgres"],
   async headers() {
     return [

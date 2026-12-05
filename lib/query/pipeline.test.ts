@@ -13,7 +13,7 @@ let cols: Column[];
 
 beforeAll(async () => {
   db = await NativeEngine.open();
-  await db.run(importSql("src_students", FIXTURE, { format: "csv", header: true, types: {} }));
+  await db.run(importSql("src_students", FIXTURE, { format: "csv", header: true, nullValues: [], types: {} }));
   cols = (await db.describe(`SELECT * EXCLUDE (__rid) FROM src_students LIMIT 0`)) as Column[];
 });
 afterAll(() => db.close());

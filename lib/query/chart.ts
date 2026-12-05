@@ -369,7 +369,7 @@ ORDER BY 1, 2 LIMIT ${MAX_MARKS + 1}`;
         xTitle: xr.field,
         yTitle: "",
         colorTitle: mt,
-        notes: [...notes, `Locations are matched to ${w.geo === "world_countries" ? "country names or ISO codes" : "US state names or two-letter codes"}. Unmatched names are listed below the map.`],
+        notes: [...notes, `Locations are matched to ${w.geo === "world_countries" ? "country names" : "US state names or two-letter codes"}. Unmatched names are listed below the map.`],
       };
       // The geography is joined client-side from bundled TopoJSON (no tile server, no network).
       const spec = vlBase(labels, { mark: { type: "geoshape", stroke: "#ffffff", strokeWidth: 0.5 }, projection: { type: w.geo === "world_countries" ? "equalEarth" : "albersUsa" } });

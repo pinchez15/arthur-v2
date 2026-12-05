@@ -6,6 +6,8 @@ export type Cell = string | number | boolean | null;
 export interface QueryResult {
   columns: Column[];
   rows: Cell[][];
+  /** Execution time in the engine, excluding time spent waiting in the queue. */
+  ms?: number;
 }
 
 export function normalizeValue(v: unknown): Cell {

@@ -69,8 +69,13 @@ export function arrowToResult(table: Table): QueryResult {
     const rawType = duckTypeOf(f.type);
     return { name: f.name, type: toColumnType(rawType), rawType };
   });
-  const vectors = fields.map((_, i) => table.getChildAt(i)!);
-  const rows: Cell[][] = [];
-  for (let r = 0; r < table.numRows; r++) rows.push(vectors.map((vec, i) => cell(vec.get(r), fields[i]!.type)));
+  // Column-wise: one visitor lookup per chunk via the iterator, not one per cell via get().
+  const n = table.numRows;
+  const rows: Cell[][] = Array.from({ length: n }, () => new Array<Cell>(fields.length));
+  fields.forEach((f, c) => {
+    const vec = table.getChildAt(c)!;
+    let r = 0;
+    for (const v of vec as Iterable<unknown>) rows[r++]![c] = cell(v, f.type);
+  });
   return { columns, rows };
 }
