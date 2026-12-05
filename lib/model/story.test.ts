@@ -45,3 +45,29 @@ describe("story snapshots", () => {
     expect(storyDrift(p, snap).data).toBe(true);
   });
 });
+
+describe("story results", () => {
+  it("keep the saved numbers after the data behind the sheet changes", async () => {
+    const { NativeEngine } = await import("@/lib/engine/native");
+    const { useWorkspace } = await import("@/lib/store/workspace");
+    const { captureStoryResult } = await import("@/lib/client/story-capture");
+    const { clearQueryCache } = await import("@/lib/client/use-query");
+    const e = await NativeEngine.open();
+    await e.run("CREATE TABLE src_a AS SELECT row_number() OVER () AS __rid, * FROM (VALUES ('Math'), ('Math'), ('Bio')) t(major)");
+    const p = setup();
+    p.worksheets[0]!.y = { field: "major", agg: "count", timeUnit: "none" } as never;
+    clearQueryCache();
+    useWorkspace.setState({ project: p, engine: { mode: "local", query: (s: string) => e.query(s), describe: (s: string) => e.describe(s) } as never, dataVersion: 1 });
+    const id = useWorkspace.getState().addStoryPoint({ worksheetId: "ws1" });
+    await captureStoryResult(id);
+    const saved = () => useWorkspace.getState().project!.story.find((s) => s.id === id)!.snapshot!.result!;
+    const before = JSON.stringify(saved().values);
+    expect(saved().values.length).toBe(2);
+
+    // The source is relinked with different contents (new data version); the point's numbers stay.
+    await e.run("DELETE FROM src_a WHERE major = 'Bio'");
+    useWorkspace.setState({ dataVersion: 2 });
+    expect(JSON.stringify(saved().values)).toBe(before);
+    e.close();
+  });
+});

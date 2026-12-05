@@ -1,7 +1,7 @@
 // Trusted side of the sandbox. Spawns a fresh child per query with no credentials,
 // enforces the deadline and output size from outside DuckDB. Decision D9/D11.
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import type { QueryResult } from "@/lib/engine/result";
 
@@ -45,6 +45,8 @@ export interface SandboxJob {
   limits?: Partial<SandboxLimits>;
   /** Stops the job (and its whole process tree), e.g. when the worker loses the job's lease. */
   signal?: AbortSignal;
+  /** The OS wrapper command; defaults to SANDBOX_WRAPPER (the boundary check passes its own). */
+  wrapper?: string;
 }
 
 // Resolved at call time: bundled server code has no import.meta.dirname. The child runs from source
@@ -59,7 +61,7 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
   }
   mkdirSync(path.join(job.jobDir, "tmp"), { recursive: true });
   // On Linux the wrapper is gVisor/cgroups, e.g. SANDBOX_WRAPPER="runsc --network=none do".
-  const wrapper = process.env.SANDBOX_WRAPPER?.split(" ").filter(Boolean) ?? [];
+  const wrapper = (job.wrapper ?? process.env.SANDBOX_WRAPPER ?? "").split(" ").filter(Boolean);
   // A production worker never runs untrusted SQL or files without the OS boundary (D9, D11).
   if (!wrapper.length && requiresWrapper()) {
     return Promise.resolve({ ok: false, kind: "error", reason: "The analysis sandbox isn't configured on this server, so the query was not run." });
@@ -87,6 +89,14 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
       resolve(r);
     };
     job.signal?.addEventListener("abort", () => done({ ok: false, kind: "error", reason: "The job was stopped." }), { once: true });
+    // Aggregate scratch: everything the job writes (temp spill, exports, an ingest's database),
+    // measured from outside, across all files. prlimit caps single files; this caps the total.
+    const inputs = new Set(Object.values(job.attach).map((f) => path.resolve(f)));
+    const scratchCap = limits.tempMb * 1024 * 1024 * (job.mode === "ingest" ? 2 : 1);
+    const scratch = setInterval(() => {
+      if (jobBytes(job.jobDir, inputs) > scratchCap) done({ ok: false, kind: "too_large", reason: "The job used more scratch space than a server project allows and was stopped." });
+    }, 1000);
+    child.on("exit", () => clearInterval(scratch));
     const timer = setTimeout(() => done({ ok: false, kind: "timeout", reason: `The query took longer than ${Math.round(limits.deadlineMs / 1000)} seconds and was stopped.` }), limits.deadlineMs);
     child.stdout.on("data", (d: Buffer) => {
       bytes += d.length;
@@ -126,6 +136,32 @@ function wrapperEnv(limits: SandboxLimits): NodeJS.ProcessEnv {
   } as unknown as NodeJS.ProcessEnv;
 }
 
+/** Bytes written under a job directory, not counting the staged inputs. */
+export function jobBytes(dir: string, inputs: Set<string>): number {
+  let n = 0;
+  const walk = (d: string) => {
+    let entries: import("node:fs").Dirent[];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (!inputs.has(f)) {
+        try {
+          n += statSync(f).size;
+        } catch {
+          /* removed meanwhile */
+        }
+      }
+    }
+  };
+  walk(path.resolve(dir));
+  return n;
+}
+
 function killTree(pid: number | undefined) {
   if (!pid) return;
   try {
@@ -140,13 +176,19 @@ function killTree(pid: number | undefined) {
 }
 
 /**
- * Startup self-test of the OS boundary (D11). Runs sentinels through the configured wrapper and
- * reports every control that did not hold: network must be unreachable, memory beyond the limit
- * must be stopped, and the job directory must be the only writable place. The worker refuses to
- * start when this returns problems and the wrapper is required.
+ * Startup self-test of the OS boundary (D11, D26). Every probe must report a definite outcome:
+ * exit 10 = contained, exit 3 = escaped. A crash, an unexpected exit or a timeout is
+ * "inconclusive" and counts as a failure, so a broken probe can't pass as containment. Probes:
+ *   - smoke: a real query job through the wrapper must succeed (the boundary can't just block everything);
+ *   - network: a TCP connect out must fail;
+ *   - memory: allocating and touching 3× the limit must be stopped (SIGKILL from the cgroup also counts);
+ *   - filesystem: writing next to the job directory (a host path outside it) and into the worker's
+ *     cache must fail; reading the worker cache must fail.
+ * The worker refuses to start when this returns problems and the wrapper is required.
  */
-export async function checkSandboxBoundary(opts: { wrapper?: string; jobDir: string; memoryMb?: number }): Promise<string[]> {
-  const wrapper = (opts.wrapper ?? process.env.SANDBOX_WRAPPER ?? "").split(" ").filter(Boolean);
+export async function checkSandboxBoundary(opts: { wrapper?: string; jobDir: string; memoryMb?: number; cacheDir?: string }): Promise<string[]> {
+  const wrapperStr = opts.wrapper ?? process.env.SANDBOX_WRAPPER ?? "";
+  const wrapper = wrapperStr.split(" ").filter(Boolean);
   if (!wrapper.length) return ["SANDBOX_WRAPPER is not set"];
   const mem = opts.memoryMb ?? 256;
   const env = wrapperEnv({ ...DEFAULT_LIMITS, memoryMb: mem, deadlineMs: 15_000 });
@@ -157,16 +199,31 @@ export async function checkSandboxBoundary(opts: { wrapper?: string; jobDir: str
       c.on("exit", (code, signal) => (clearTimeout(t), resolve({ code, signal })));
       c.on("error", () => (clearTimeout(t), resolve({ code: 127, signal: null })));
     });
+  const verdict = (name: string, r: { code: number | null; signal: NodeJS.Signals | null }, escaped: string, killedIsContained = false) => {
+    if (r.code === 10 || (killedIsContained && r.signal === "SIGKILL")) return null;
+    if (r.code === 3) return escaped;
+    return `the ${name} probe was inconclusive (${r.signal ?? `exit ${r.code}`})`;
+  };
   const problems: string[] = [];
-  const ok = await run("process.exit(0)");
-  if (ok.code !== 0) return [`the wrapper can't start a process (exit ${ok.code ?? ok.signal})`];
-  // 3 = connected, 0 = refused or unreachable.
-  const net = await run("const s=require('net').connect(443,'1.1.1.1');s.on('connect',()=>process.exit(3));s.on('error',()=>process.exit(0));setTimeout(()=>process.exit(0),5000)");
-  if (net.code === 3) problems.push("the network is reachable from the sandbox");
-  // Touch real pages until well past the limit; 3 = the allocation succeeded.
-  const bomb = await run(`const a=[];for(let i=0;i<${Math.ceil((mem * 3) / 16)};i++){const b=Buffer.alloc(16*1024*1024,1);a.push(b)}process.exit(3)`);
-  if (bomb.code === 3) problems.push(`a process could allocate ${mem * 3} MB with a ${mem} MB limit`);
-  const write = await run("try{require('fs').writeFileSync('/tmp/arthur-sandbox-probe','x');process.exit(3)}catch{process.exit(0)}");
-  if (write.code === 3) problems.push("the sandbox can write outside its job directory");
+  const outside = path.join(path.dirname(path.resolve(opts.jobDir)), `arthur-probe-${process.pid}`);
+  const cache = path.resolve(opts.cacheDir ?? process.env.ARTHUR_CACHE_DIR ?? ".data/cache");
+  const js = JSON.stringify;
+  const checks: [string, string, string, boolean?][] = [
+    ["network", "const s=require('net').connect(443,'1.1.1.1');s.on('connect',()=>process.exit(3));s.on('error',()=>process.exit(10));setTimeout(()=>process.exit(10),5000)", "the network is reachable from the sandbox"],
+    ["memory", `try{const a=[];for(let i=0;i<${Math.ceil((mem * 3) / 16)};i++){a.push(Buffer.alloc(16*1024*1024,1))}process.exit(3)}catch{process.exit(10)}`, `a process could allocate ${mem * 3} MB with a ${mem} MB limit`, true],
+    ["write", `try{require('fs').writeFileSync(${js(outside)},'x');process.exit(3)}catch{process.exit(10)}`, "the sandbox can write outside its job directory"],
+    ["cache-write", `try{require('fs').mkdirSync(${js(cache)},{recursive:true});require('fs').writeFileSync(require('path').join(${js(cache)},'probe'),'x');process.exit(3)}catch{process.exit(10)}`, "the sandbox can write to the worker cache"],
+    ["cache-read", `try{require('fs').readdirSync(${js(cache)});process.exit(3)}catch{process.exit(10)}`, "the sandbox can read the worker cache"],
+  ];
+  for (const [name, code, escaped, killed] of checks) {
+    const p = verdict(name, await run(code), escaped, killed);
+    if (p) problems.push(p);
+  }
+  // Clean up anything an escaping probe left behind.
+  rmSync(outside, { force: true });
+  rmSync(path.join(cache, "probe"), { force: true });
+  // Positive smoke test: a real job through the real wrapper must work.
+  const smoke = await runSandboxed({ jobDir: opts.jobDir, attach: {}, prelude: [], sql: "SELECT 42 AS x", untrusted: true, wrapper: wrapperStr });
+  if (!smoke.ok || smoke.rows[0]?.[0] !== 42) problems.push(`a real query can't run inside the sandbox (${smoke.ok ? "wrong result" : smoke.reason})`);
   return problems;
 }

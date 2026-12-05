@@ -4,7 +4,7 @@
 //   - fs: local disk for development and tests (D7). Part URLs point at /api/dev-storage with a
 //     short-lived HMAC token, so the browser path is identical to production.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { createReadStream, createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -24,9 +24,16 @@ export interface Storage {
   listParts(key: string, multipartId: string): Promise<{ part: number; etag: string; size: number }[]>;
   completeMultipart(key: string, multipartId: string, parts: { part: number; etag: string }[]): Promise<void>;
   abortMultipart(key: string, multipartId: string): Promise<void>;
-  download(key: string, toFile: string): Promise<void>;
+  download(key: string, toFile: string, signal?: AbortSignal): Promise<void>;
   upload(key: string, fromFile: string): Promise<void>;
   removePrefix(prefix: string): Promise<void>;
+  /**
+   * Aborts every in-progress multipart upload whose key is under `prefix`, found by asking storage
+   * (not from Arthur's records), so an upload whose id was never recorded is still cleaned up.
+   */
+  abortUploadsUnder(prefix: string): Promise<number>;
+  /** Whether an object exists (a completed multipart upload, for example). */
+  exists(key: string): Promise<boolean>;
   /** A short-lived link that downloads `key` as `fileName`. */
   grantDownload(key: string, origin: string, fileName: string): Promise<string>;
 }
@@ -98,10 +105,28 @@ export function fsStorage(root: string): Storage & { writePart(multipartId: stri
   const mpDir = (mid: string) => path.join(root, "multipart", mid);
   return {
     kind: "fs",
-    async createMultipart() {
+    async createMultipart(key) {
       const mid = randomBytes(16).toString("hex");
       mkdirSync(mpDir(mid), { recursive: true });
+      // Like S3's ListMultipartUploads: the key is recorded with the upload, so a prefix sweep finds it.
+      await writeFile(path.join(mpDir(mid), ".key"), key);
       return mid;
+    },
+    async abortUploadsUnder(prefix) {
+      const dir = path.join(root, "multipart");
+      if (!existsSync(dir)) return 0;
+      let n = 0;
+      for (const mid of readdirSync(dir)) {
+        const k = await readFile(path.join(dir, mid, ".key"), "utf8").catch(() => "");
+        if (k.startsWith(prefix)) {
+          rmSync(path.join(dir, mid), { recursive: true, force: true });
+          n++;
+        }
+      }
+      return n;
+    },
+    async exists(key) {
+      return existsSync(obj(key));
     },
     async grantPart(_key, mid, part, origin, size) {
       return { url: `${origin}/api/dev-storage?t=${encodeURIComponent(signPartToken(mid, part, Date.now() + 15 * 60_000, size))}` };
@@ -147,8 +172,8 @@ export function fsStorage(root: string): Storage & { writePart(multipartId: stri
     async abortMultipart(_key, mid) {
       rmSync(mpDir(mid), { recursive: true, force: true });
     },
-    async download(key, to) {
-      await pipeline(createReadStream(obj(key)), createWriteStream(to));
+    async download(key, to, signal) {
+      await pipeline(createReadStream(obj(key)), createWriteStream(to), { signal });
     },
     async upload(key, from) {
       mkdirSync(path.dirname(obj(key)), { recursive: true });
@@ -224,6 +249,27 @@ function s3Storage(): Storage {
   const tag = (xml: string, t: string) => [...xml.matchAll(new RegExp(`<${t}>([^<]*)</${t}>`, "g"))].map((m) => m[1]!);
   return {
     kind: "s3",
+    async abortUploadsUnder(prefix) {
+      let n = 0;
+      for (let keyMarker = "", idMarker = "", pages = 0; pages < 50; pages++) {
+        const q = `?uploads=&prefix=${enc(prefix)}${keyMarker ? `&key-marker=${enc(keyMarker)}&upload-id-marker=${enc(idMarker)}` : ""}`;
+        const xml = await (await call("GET", new URL(`${c.endpoint}/${c.bucket}${q}`))).text();
+        for (const u of [...xml.matchAll(/<Upload>([\s\S]*?)<\/Upload>/g)].map((m) => m[1]!)) {
+          await this.abortMultipart(tag(u, "Key")[0]!, tag(u, "UploadId")[0]!);
+          n++;
+        }
+        if (tag(xml, "IsTruncated")[0] !== "true") break;
+        keyMarker = tag(xml, "NextKeyMarker")[0] ?? "";
+        idMarker = tag(xml, "NextUploadIdMarker")[0] ?? "";
+      }
+      return n;
+    },
+    async exists(key) {
+      const res = await fetch(signed("HEAD", url(key)), { method: "HEAD" });
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error(`Storage HEAD failed (${res.status})`);
+      return true;
+    },
     async createMultipart(key) {
       const xml = await (await call("POST", url(key, "?uploads="))).text();
       const id = tag(xml, "UploadId")[0];
@@ -260,9 +306,10 @@ function s3Storage(): Storage {
       const u = url(key, `?response-content-disposition=${enc(`attachment; filename="${fileName.replace(/["\\]/g, "_")}"`)}`);
       return signed("GET", u, DOWNLOAD_TTL_MS / 1000);
     },
-    async download(key, to) {
-      const res = await call("GET", url(key));
-      await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(to));
+    async download(key, to, signal) {
+      const res = await fetch(signed("GET", url(key)), { signal });
+      if (!res.ok) throw new Error(`Storage GET failed (${res.status})`);
+      await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(to), { signal });
     },
     async upload(key, from) {
       // Stream from disk: a derived database can be gigabytes, so it is never read into memory.

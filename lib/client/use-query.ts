@@ -38,6 +38,8 @@ export function useSql(sql: string | null, opts: { untrusted?: boolean } = {}): 
       (r) => {
         if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value!);
         cache.set(key, r);
+        // What the screen shows is what an export draws (snapshotQuery), even after cache eviction.
+        if (!opts.untrusted) pin(key, version, r);
         if (seq.current === my) setState({ data: r, error: null, loading: false, ms: r.ms ?? null });
       },
       (e: unknown) => {
@@ -92,9 +94,16 @@ export async function snapshotQuery(sql: string): Promise<QueryResult> {
     pinnedVersion = dataVersion;
   }
   const hit = pinned.get(key) ?? cache.get(key) ?? (await engine!.query(sql));
-  pinned.set(key, hit);
-  if (pinned.size > 50) pinned.delete(pinned.keys().next().value!);
+  pin(key, dataVersion, hit);
   return hit;
+}
+function pin(key: string, version: number, r: QueryResult) {
+  if (pinnedVersion !== version) {
+    pinned.clear();
+    pinnedVersion = version;
+  }
+  if (!pinned.has(key)) pinned.set(key, r);
+  if (pinned.size > 50) pinned.delete(pinned.keys().next().value!);
 }
 const pinned = new Map<string, QueryResult>();
 let pinnedVersion = -1;

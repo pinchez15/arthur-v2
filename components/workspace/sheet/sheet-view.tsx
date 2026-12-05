@@ -1,4 +1,5 @@
 "use client";
+import { captureStoryResult } from "@/lib/client/story-capture";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { motion } from "motion/react";
@@ -171,7 +172,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
                 <Check /> In story
               </Button>
             ) : (
-              <Button variant="secondary" size="sm" disabled={!chart.query} onClick={() => addStoryPoint({ worksheetId: w.id, title: labels?.title })}>
+              <Button variant="secondary" size="sm" disabled={!chart.query} onClick={() => void captureStoryResult(addStoryPoint({ worksheetId: w.id, title: labels?.title }))}>
                 <BookmarkPlus /> Add to story
               </Button>
             )}

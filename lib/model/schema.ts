@@ -237,6 +237,11 @@ export const StoryPoint = z.object({
       worksheet: Worksheet,
       datasets: z.array(Dataset),
       sources: z.array(z.object({ id: z.string(), version: z.number(), sha256: z.string().optional() })),
+      /**
+       * The chart's result when saved: the compiled chart (spec, labels) and its values, at most
+       * 5,000 marks. With it, the point never re-queries, so a relink or edit can't change it.
+       */
+      result: z.object({ query: z.record(z.string(), z.unknown()), values: z.array(z.record(z.string(), z.unknown())), truncated: z.boolean() }).optional(),
     })
     .optional(),
 });

@@ -30,8 +30,13 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export async function planUpload(projectId: string, file: File): Promise<{ destination: string; retentionDays: number; maxBytes: number; quotaLeft: number; resuming: boolean }> {
-  const q = new URLSearchParams({ size: String(file.size), name: file.name, key: await fileKey(file) });
-  return json(await fetch(`/api/projects/${encodeURIComponent(projectId)}/uploads?${q}`, { cache: "no-store" }));
+  // Only the size goes out before consent; whether this continues an open upload is decided here.
+  const plan = await json<{ destination: string; retentionDays: number; maxBytes: number; quotaLeft: number; open: { name: string; size: number; key: string }[] }>(
+    await fetch(`/api/projects/${encodeURIComponent(projectId)}/uploads?size=${file.size}`, { cache: "no-store" }),
+  );
+  const candidates = plan.open.filter((o) => o.name === file.name && o.size === file.size);
+  const key = candidates.length ? await fileKey(file) : null;
+  return { ...plan, resuming: !!key && candidates.some((o) => o.key === key) };
 }
 
 export async function startUpload(projectId: string, file: File, consent: Consent, options: ImportOptions, name: string): Promise<UploadPlan> {
@@ -96,16 +101,27 @@ export async function waitForJob(jobId: string, onTick?: (s: JobStatus) => void,
   }
 }
 
-/** Identifies a file's content cheaply: SHA-256 of its first and last MiB, its size and mtime. */
+/**
+ * The file's content identity, read in full: SHA-256 over each 8 MiB chunk's SHA-256, plus the
+ * size ("c:" prefix). Every byte counts, so two files that differ anywhere get different keys,
+ * and no chunk larger than 8 MiB is ever held in memory. Cached per File object.
+ */
 export async function fileKey(file: File): Promise<string> {
-  const MiB = 1024 * 1024;
-  const head = await file.slice(0, MiB).arrayBuffer();
-  const tail = await file.slice(Math.max(0, file.size - MiB)).arrayBuffer();
-  const meta = new TextEncoder().encode(`${file.size}:${file.lastModified}`);
-  const all = new Uint8Array(head.byteLength + tail.byteLength + meta.byteLength);
-  all.set(new Uint8Array(head), 0);
-  all.set(new Uint8Array(tail), head.byteLength);
-  all.set(meta, head.byteLength + tail.byteLength);
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", all));
-  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
+  const hit = keys.get(file);
+  if (hit) return hit;
+  const run = (async () => {
+    const CHUNK = 8 * 1024 * 1024;
+    const n = Math.max(1, Math.ceil(file.size / CHUNK));
+    const digests = new Uint8Array(n * 32 + 8);
+    for (let i = 0; i < n; i++) {
+      const d = await crypto.subtle.digest("SHA-256", await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer());
+      digests.set(new Uint8Array(d), i * 32);
+    }
+    new DataView(digests.buffer).setBigUint64(n * 32, BigInt(file.size));
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", digests));
+    return `c:${Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  })();
+  keys.set(file, run);
+  return run;
 }
+const keys = new WeakMap<File, Promise<string>>();

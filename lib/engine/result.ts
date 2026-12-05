@@ -34,6 +34,8 @@ export function rowsToObjects(r: QueryResult): Record<string, Cell>[] {
 export function nativeCell(v: unknown): Cell {
   if (v === null || v === undefined) return null;
   if (typeof v !== "object") return normalizeValue(v);
-  const w = v as { toString(): string; toDouble?: () => number };
+  const w = v as { toString(): string; toDouble?: () => number; scale?: number; value?: unknown };
+  // A whole-number DECIMAL stays exact, as in the browser converter; fractional ones are numbers.
+  if (w.scale === 0 && typeof w.value === "bigint") return normalizeValue(w.value);
   return normalizeValue(typeof w.toDouble === "function" ? w.toDouble() : w.toString());
 }

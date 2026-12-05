@@ -12,14 +12,14 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 | D6 | 2026-12-04 | Server limits default to 2 GB per file, 5 GB per account, 60 query-minutes a day, and 90-day inactivity retention. All are config | §14 Q3 | §14 |
 | D7 | 2026-12-04 | No Docker on the build machine, so dev and test use local Postgres with an `auth.jwt()` shim plus a filesystem storage adapter. Clerk, Supabase Storage and the hosted worker are verified only once keys exist | Environment | — |
 | D8 | 2026-12-04 | Sample datasets are generated or public-domain (Palmer Penguins, CC0) and bundled, so local mode works offline | §11 gate | §11 gap |
-| D9 | 2026-12-04 | Architecture adopts the Codex rival's core (stack-v2 round 1): Vercel (web + control API), Clerk, Supabase Postgres (RLS) + Storage (presigned S3 multipart, server-issued part grants), Inngest Connect for dispatch and wake-up, a native-DuckDB worker on Linux (EC2) where a trusted coordinator stages inputs and runs parsing + SQL in a fresh networkless gVisor sandbox with cgroup limits | My candidate-1 scored 48 and was blocked on isolation, wake-up and ownership; the rival's design covers all three | §7.1, §7.2, §9 |
+| D9 | 2026-12-04 | *(Orchestration and isolation revised by D30.)* Architecture adopts the Codex rival's core (stack-v2 round 1): Vercel (web + control API), Clerk, Supabase Postgres (RLS) + Storage (presigned S3 multipart, server-issued part grants), Inngest Connect for dispatch and wake-up, a native-DuckDB worker on Linux (EC2) where a trusted coordinator stages inputs and runs parsing + SQL in a fresh networkless gVisor sandbox with cgroup limits | My candidate-1 scored 48 and was blocked on isolation, wake-up and ownership; the rival's design covers all three | §7.1, §7.2, §9 |
 | D10 | 2026-12-04 | Both engines are pinned to DuckDB core v1.5.4 (08e34c447b): `@duckdb/duckdb-wasm` 1.33.1-dev57.0 and `@duckdb/node-api` 1.5.4-r.1. A version probe test fails CI if they drift | Parity of local and server results | §7.5, §11 |
 | D11 | 2026-12-04 | On macOS dev the sandbox is a credential-free child process (empty env, job-dir cwd, DuckDB `allowed_directories` + lockdown, deadline kill). gVisor/cgroups apply only on the Linux worker image and are verified there | gVisor is Linux-only | §9 |
 | D12 | 2026-12-05 | Chart palette is the validated dataviz reference instance (adjacent CVD ΔE ≥ 11.8). Four hues are under 3:1 on white, so every chart has a non-colour path to its values: "Show the numbers" (sheet and story), optional direct labels, and legends. The palette lives in `lib/design/tokens.ts`, mirrored as `--color-chart-*` and tested for drift | Colour-safe charts without a brand palette in DESIGN.md | §7.5, §8 |
 | D13 | 2026-12-05 | Chart-facing text uses plain names derived from column names ("hours_studied" → "Hours studied", "_pct" → "(%)"); shelves, SQL and method notes keep the real names; typed titles are never changed. Summaries report rows per group and blank values left out | Students' charts go into reports; the UI judge flagged raw identifiers | §7.5, §7.8, §8 |
 | D14 | 2026-12-05 | Exported images are exactly the chosen preset; text scales with width (2× on a 1600 px slide) so it reads when the image is shrunk onto a slide or page | Exports were legible only at 100% | §7.8 |
 | D15 | 2026-12-05 | Server projects preview and configure files in the browser (in-memory DuckDB-Wasm, nothing stored) before the consent step, so server imports use the same options as local ones | Server imports had no type/blank-marker control | §7.1, §7.2 |
-| D16 | 2026-12-05 | Until Inngest Connect is wired (D9), ingest is dispatched by an authenticated HTTP wake plus polling. Publication is fenced on the job lease and the source's existence | Scale-to-zero wake-up; late attempts must not publish | §9 |
+| D16 | 2026-12-05 | *(Superseded by D30: this is the chosen path, not an interim one.)* Until Inngest Connect is wired (D9), ingest is dispatched by an authenticated HTTP wake plus polling. Publication is fenced on the job lease and the source's existence | Scale-to-zero wake-up; late attempts must not publish | §9 |
 
 ## D17. Local projects attach a seeded OPFS database
 
@@ -175,3 +175,29 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
   A crash at any step leaves the saved manifest naming a table with its own data. Anything else is an orphan, dropped on the next open.
 
 **Evidence.** `lib/model/story.test.ts`, `lib/client/snapshot.test.ts`, `lib/chart/footer-wrap.test.ts` (transparent), and `e2e/relink.spec.ts`: "a crash between importing a relinked file and saving the project keeps the saved data", "relinking a different file with the same columns asks first".
+
+## D30. D9 revised to match what is built: orchestration, isolation, pilot host, rough cost
+
+**Revises D9 and D16.** D9 named Inngest Connect and gVisor. What is built and tested uses neither. This entry records the actual choice and the reasons, so D9 is no longer contradicted.
+
+**Orchestration: Postgres job table plus HTTP wake, not Inngest.** *This departs from the studio default. Nate can reverse it.*
+- The job table already provides durability, leases (`FOR UPDATE SKIP LOCKED`), attempt caps, heartbeats and fencing (D18, D27).
+- The worker is long-running and polls, so a wake request is only a latency optimisation.
+- Inngest would add a second source of job state that has to be reconciled with the lease fences.
+- If Nate wants Inngest, it fits as the wake transport only: an event that calls the worker's `/wake`. The job table stays the source of truth.
+
+**Isolation: bubblewrap plus systemd cgroups (D26), not gVisor.** bwrap gives exact read-only mounts, no network and a private `/tmp`. The transient cgroup gives tree-wide memory, PID and CPU limits. The worker proves both at startup with definite-outcome probes and a real smoke query. gVisor (`runsc`) can still be layered underneath for syscall filtering. It isn't required, because the boundary check is what gates the deploy.
+
+**Pilot host (proposed).** One AWS EC2 `m7g.xlarge` (4 vCPU Graviton, 16 GiB) in us-east-1, next to the Supabase project's US region. Ubuntu 24.04 with `bubblewrap` and systemd, 100 GiB gp3 for cache and scratch. That gives 4 query slots (D27).
+
+**Rough cost, from public list prices; to verify on the first bill:**
+
+| Item | Basis | Rough cost |
+|---|---|---|
+| Worker | m7g.xlarge on demand ≈ $0.163/h, always on | ≈ $120/month |
+| Scratch and cache disk | 100 GiB gp3 ≈ $0.08/GiB-month | ≈ $8/month |
+| Storage | Supabase Pro includes 100 GB, then ≈ $0.021/GB-month. Arthur stores the original plus the processed copy (≈ 2× the upload) | ≈ $0.04 per uploaded GB-month beyond the included 100 GB |
+| Staging transfer | The processed copy moves from Storage to the worker once per cold cache. Supabase egress beyond the included 250 GB ≈ $0.09/GB | ≈ $0.09 per cold GB staged; warm queries cost nothing extra |
+| Query time | One worker-hour spread over 4 slots | ≈ $0.04 per query-hour at full use; ≈ $0.16 per query-hour at 25% use (the realistic pilot figure) |
+
+The D6 defaults (5 GB per account, 60 query-minutes a day) work out to roughly $0.20 a month in storage and at most $0.16 a day in query time per active user, against a fixed worker cost of about $128 a month.

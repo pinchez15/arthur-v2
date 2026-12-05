@@ -98,3 +98,23 @@ describe("analysis SQL parity (no extensions)", () => {
     await same(clusterSql(sql, "major", "typo"));
   });
 });
+
+describe("exact numbers on both paths", () => {
+  // Integers past 2^53 can't be JavaScript numbers; both engines must give the same exact digits.
+  it.each([
+    ["sum past 2^53", "SELECT sum(x) AS s FROM (VALUES (9007199254740992::BIGINT), (1::BIGINT)) t(x)"],
+    ["negative hugeint", "SELECT -170141183460469231731687303715884105727::HUGEINT AS h"],
+    ["whole decimal(38,0)", "SELECT 12345678901234567890123456789::DECIMAL(38,0) AS d"],
+    ["safe hugeint", "SELECT 42::HUGEINT AS h, -7::DECIMAL(18,0) AS d"],
+    ["fractional decimals", "SELECT 1.25::DECIMAL(5,2) AS a, -0.001::DECIMAL(10,3) AS b, avg(x) AS c FROM (VALUES (1), (2)) t(x)"],
+    ["bigint extremes", "SELECT 9223372036854775807::BIGINT AS a, (-9223372036854775807 - 1)::BIGINT AS b, 9007199254740991::BIGINT AS c"],
+  ])("%s", async (_n, sql) => {
+    const r = await same(sql);
+    expect(r.rows[0]!.every((v) => v !== undefined)).toBe(true);
+  });
+
+  it("keeps the 2^53 + 1 sum exact", async () => {
+    const r = await same("SELECT sum(x) AS s FROM (VALUES (9007199254740992::BIGINT), (1::BIGINT)) t(x)");
+    expect(r.rows[0]![0]).toBe("9007199254740993");
+  });
+});

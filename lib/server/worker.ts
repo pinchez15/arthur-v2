@@ -94,11 +94,21 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     // The processed copy counts against the quota (D24): check its real size before storing it.
     // Usage without this source's own reservation, plus what it will really hold.
     const derivedSize = statSync(path.join(dir, "source.duckdb")).size;
-    const [usage] = await asService((tx) => tx<{ others: string }[]>`
-      SELECT coalesce(sum(CASE WHEN status = 'ready' THEN size + derived_size WHEN status IN ('uploading', 'ingesting') THEN size * 2 ELSE 0 END), 0) AS others
-      FROM public.sources WHERE owner = ${job.owner} AND id <> ${job.payload.sourceId}`);
-    if (Number(usage?.others ?? 0) + Number(u.size) + derivedSize > limits().quotaBytes)
-      throw new Error(`The processed copy of this file (${Math.round(derivedSize / 1e6)} MB) doesn't fit in your remaining space. Delete a server project and upload it again.`);
+    // Reserve it atomically: the account row is locked, this source's reservation is set to the
+    // real size, and the total is checked in the same transaction. Concurrent imports queue on
+    // the lock and each sees the others' reservations.
+    const fits = await asService(async (tx) => {
+      await tx`SELECT 1 FROM public.accounts WHERE owner = ${job.owner} FOR UPDATE`;
+      await tx`UPDATE public.sources SET derived_size = ${derivedSize} WHERE id = ${job.payload.sourceId}`;
+      const [r] = await tx<{ used: string }[]>`SELECT public.storage_used(${job.owner}) AS used`;
+      if (Number(r?.used ?? 0) > limits().quotaBytes) {
+        await tx`UPDATE public.sources SET derived_size = 0 WHERE id = ${job.payload.sourceId}`;
+        return false;
+      }
+      await tx`UPDATE public.accounts SET bytes_reserved = ${Number(r!.used)} WHERE owner = ${job.owner}`;
+      return true;
+    });
+    if (!fits) throw new Error(`The processed copy of this file (${Math.round(derivedSize / 1e6)} MB) doesn't fit in your remaining space. Delete a server project and upload it again.`);
     const derived = keys.derived(job.owner, job.project_id, job.payload.sourceId, `${job.id}-a${job.attempt}`);
     await storage().upload(derived, path.join(dir, "source.duckdb"));
     uploaded = derived;
@@ -150,9 +160,17 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     await asService(async (tx) => {
       // Only the lease holder records the failure.
       const r = await tx`UPDATE public.jobs SET status = 'failed', error = ${msg.slice(0, 500)}, lease_owner = NULL, updated_at = now() WHERE id = ${job.id} AND lease_owner = ${workerId} AND attempt = ${job.attempt} RETURNING id`;
-      // A failed attempt's file is never published; remove it.
+      // A failed import keeps nothing: not this attempt's processed copy, and not the original (the
+      // source is in error and can't be retried; the student uploads again). Usage then matches storage.
+      if (r.length) {
+        await tx`UPDATE public.sources SET status = 'error', error = ${msg.slice(0, 500)}, updated_at = now() WHERE id = ${job.payload.sourceId}`;
+        const [src] = await tx<{ object_key: string | null }[]>`SELECT object_key FROM public.sources WHERE id = ${job.payload.sourceId}`;
+        const key = src?.object_key;
+        const folder = key ? key.slice(0, key.lastIndexOf("/", key.lastIndexOf("/") - 1) + 1) : null;
+        if (folder) await tx`INSERT INTO public.purges (owner, project_id, prefix, source_ids) VALUES (${job.owner}, ${job.project_id}, ${folder}, ${[job.payload.sourceId]})`;
+        await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${job.owner}) WHERE owner = ${job.owner}`;
+      }
       if (uploaded) await storage().removePrefix(uploaded.slice(0, uploaded.lastIndexOf("/") + 1)).catch(() => {});
-      if (r.length) await tx`UPDATE public.sources SET status = 'error', error = ${msg.slice(0, 500)}, updated_at = now() WHERE id = ${job.payload.sourceId}`;
     });
   } finally {
     clearInterval(beat);
@@ -194,6 +212,8 @@ export async function runPurges(opts: { settleMs?: number; everyMs?: number } = 
       const pending: { key: string; id: string }[] = [];
       for (const m of p.multiparts) await storage().abortMultipart(m.key, m.id).catch(() => pending.push(m));
       if (pending.length !== p.multiparts.length) await asService((tx) => tx`UPDATE public.purges SET multiparts = ${tx.json(pending as never)} WHERE id = ${p.id}`);
+      // Then ask storage itself: an upload whose id never reached Arthur's records is found by prefix.
+      await storage().abortUploadsUnder(p.prefix);
       evictCache(p.source_ids);
       await storage().removePrefix(p.prefix);
       if (pending.length) throw new Error(`${pending.length} multipart upload(s) not yet aborted`);
@@ -249,15 +269,19 @@ export async function runLifecycle(): Promise<{ reaped: number; expired: number;
     for (const r of rows) if (r.payload?.sourceId) await tx`UPDATE public.sources SET status = 'error', error = 'Processing stopped responding.', updated_at = now() WHERE id = ${r.payload.sourceId} AND status <> 'ready'`;
     return rows.length;
   });
-  const expired = await asService((tx) => tx<{ object_key: string; multipart_id: string | null; source_id: string; owner: string }[]>`
-    UPDATE public.uploads SET status = 'expired' WHERE status = 'open' AND expires_at < now() RETURNING object_key, multipart_id, source_id, owner`);
-  for (const u of expired) if (u.multipart_id) await storage().abortMultipart(u.object_key, u.multipart_id).catch(() => {});
-  if (expired.length)
-    await asService(async (tx) => {
-      await tx`DELETE FROM public.sources WHERE id = ANY(${expired.map((u) => u.source_id)}) AND status = 'uploading'`;
-      for (const owner of new Set(expired.map((u) => u.owner)))
-        await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${owner}) WHERE owner = ${owner}`;
-    });
+  // Expiry hands the upload's folder to a durable purge in the same transaction that removes the
+  // records: the purge aborts its multipart (and any storage finds under the folder) until confirmed.
+  const expired = await asService(async (tx) => {
+    const rows = await tx<{ object_key: string; multipart_id: string | null; source_id: string; owner: string; project_id: string }[]>`
+      UPDATE public.uploads SET status = 'expired' WHERE status = 'open' AND expires_at < now() RETURNING object_key, multipart_id, source_id, owner, project_id`;
+    for (const u of rows) {
+      const folder = u.object_key.slice(0, u.object_key.lastIndexOf("/", u.object_key.lastIndexOf("/") - 1) + 1);
+      await tx`INSERT INTO public.purges (owner, project_id, prefix, source_ids, multiparts) VALUES (${u.owner}, ${u.project_id}, ${folder}, ${[u.source_id]}, ${tx.json((u.multipart_id ? [{ key: u.object_key, id: u.multipart_id }] : []) as never)})`;
+      await tx`DELETE FROM public.sources WHERE id = ${u.source_id} AND status = 'uploading'`;
+    }
+    for (const owner of new Set(rows.map((u) => u.owner))) await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${owner}) WHERE owner = ${owner}`;
+    return rows;
+  });
   const retired = await asService((tx) => tx`DELETE FROM public.projects WHERE last_opened_at < now() - make_interval(days => retention_days) RETURNING id`);
   return { reaped, expired: expired.length, retired: retired.length };
 }
@@ -273,26 +297,34 @@ export function assertOwnedKey(key: string, owner: string, projectId: string) {
 }
 
 /** Local copy of a derived source file, fetched once per revision. */
-async function cachedDerived(sourceId: string, derivedKey: string): Promise<string> {
+async function cachedDerived(sourceId: string, derivedKey: string, signal?: AbortSignal): Promise<string> {
   const file = path.join(ensure(CACHE()), `${sourceId}-${derivedKey.split("/").at(-2)}.duckdb`);
   if (existsSync(file)) return file;
   const tmp = `${file}.${randomBytes(4).toString("hex")}.part`;
-  await storage().download(derivedKey, tmp);
+  try {
+    await storage().download(derivedKey, tmp, signal);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
   renameSync(tmp, file);
   return file;
 }
+
+/** Test barriers: run at fixed points so races can be reproduced exactly. Never set in production. */
+export const testHooks: { afterSandbox?: () => Promise<void> } = {};
 
 /** Queries running on this worker, overall and per user (admission control; each holds a sandbox). */
 const running = { total: 0, byUser: new Map<string, number>() };
 export const QUERY_SLOTS = { total: Math.max(2, os.cpus().length), perUser: 2 };
 
 /** Hard-links (or copies) each ready source's derived file into the job dir and names its table. */
-async function stage(uid: string, projectId: string, sources: { id: string; derived_key: string; table_name: string }[], dir: string) {
+async function stage(uid: string, projectId: string, sources: { id: string; derived_key: string; table_name: string }[], dir: string, signal?: AbortSignal) {
   const attach: Record<string, string> = {};
   const prelude: string[] = [];
   for (const [i, s] of sources.entries()) {
     assertOwnedKey(s.derived_key, uid, projectId);
-    const local = await cachedDerived(s.id, s.derived_key);
+    const local = await cachedDerived(s.id, s.derived_key, signal);
     const inJob = path.join(dir, `s${i}.duckdb`);
     try {
       linkSync(local, inJob);
@@ -342,12 +374,18 @@ export async function runProjectQuery(uid: string, projectId: string, sql: strin
         SELECT id, derived_key, table_name FROM public.sources WHERE project_id = ${projectId} AND status = 'ready' AND derived_key IS NOT NULL ORDER BY id`;
     });
 
-    const { attach, prelude } = await stage(uid, projectId, sources, dir);
+    // The deadline covers staging: a slow download is cancelled when the time is up.
+    const timeUp = AbortSignal.timeout(deadline);
+    const { attach, prelude } = await stage(uid, projectId, sources, dir, timeUp).catch((e: unknown) => {
+      if (timeUp.aborted) throw new ApiError(504, `The query took longer than ${Math.round(deadline / 1000)} seconds and was stopped.`);
+      throw e;
+    });
     // Staging counts against the same deadline as the query itself.
     const left = deadline - (Date.now() - t0);
     if (left <= 1000) throw new ApiError(504, `The query took longer than ${Math.round(deadline / 1000)} seconds and was stopped.`);
     // Every statement from the browser is untrusted, compiled or not (decision D9).
     const r = await runSandboxed({ jobDir: dir, attach, prelude, sql, untrusted: true, limits: { deadlineMs: left }, ...(exportAs ? { mode: "export" as const, exportFormat: exportAs.format } : {}) });
+    await testHooks.afterSandbox?.();
     // The project may have been deleted while this ran: return nothing from a deleted project.
     const [still] = await asUser(uid, (tx) => tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`);
     if (!still) throw new ApiError(404, "Project not found.");
@@ -356,8 +394,19 @@ export async function runProjectQuery(uid: string, projectId: string, sql: strin
       // The file goes under the project's own prefix (a project delete purges it) and is
       // removed after its link expires; the browser downloads it straight from storage.
       const key = `${keys.project(uid, projectId)}exports/${randomBytes(8).toString("hex")}.${exportAs.format}`;
-      await storage().upload(key, path.join(dir, `export.${exportAs.format}`));
+      const file = path.join(dir, `export.${exportAs.format}`);
+      // The export counts against the quota while it exists (about 15 minutes).
+      const [acct] = await asService((tx) => tx<{ used: string }[]>`SELECT public.storage_used(${uid}) AS used`);
+      if (Number(acct?.used ?? 0) + statSync(file).size > L.quotaBytes) throw new ApiError(413, "This export is larger than your remaining space. Filter the table or delete a server project first.");
+      // Intent first: the cleanup is recorded before the file exists, so nothing can strand it.
       await asService((tx) => tx`INSERT INTO public.purges (owner, project_id, prefix, last_run_at) VALUES (${uid}, ${projectId}, ${key}, now() + interval '15 minutes')`);
+      await storage().upload(key, file);
+      // Fence: sign the link only if the project still exists now that the file is stored.
+      const [live] = await asUser(uid, (tx) => tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`);
+      if (!live) {
+        await storage().removePrefix(key).catch(() => {});
+        throw new ApiError(404, "Project not found.");
+      }
       exportAs.url = await storage().grantDownload(key, exportAs.origin, exportAs.fileName);
     }
     return { columns: r.columns, rows: r.rows, truncated: r.truncated, ms: Date.now() - t0, rowCount: r.rowCount };

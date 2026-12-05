@@ -122,11 +122,48 @@ describe("sandboxed query execution", () => {
     const { checkSandboxBoundary } = await import("./sandbox");
     const passThrough = path.join(jobDir, "pass-through.sh");
     writeFileSync(passThrough, '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
-    const problems = await checkSandboxBoundary({ wrapper: passThrough, jobDir });
+    const cacheDir = mkdtempSync(path.join(os.tmpdir(), "arthur-cache-"));
+    const problems = await checkSandboxBoundary({ wrapper: passThrough, jobDir, cacheDir });
     expect(problems.some((p) => /allocate/.test(p))).toBe(true);
     expect(problems.some((p) => /outside its job directory/.test(p))).toBe(true);
+    expect(problems.some((p) => /read the worker cache/.test(p))).toBe(true);
     expect(await checkSandboxBoundary({ wrapper: "", jobDir })).toEqual(["SANDBOX_WRAPPER is not set"]);
+    rmSync(cacheDir, { recursive: true, force: true });
   }, 60_000);
+
+  it("the boundary check passes a wrapper that contains every probe, and fails one that breaks queries", async () => {
+    const { checkSandboxBoundary } = await import("./sandbox");
+    const cacheDir = mkdtempSync(path.join(os.tmpdir(), "arthur-cache-"));
+    // A stand-in for the Linux wrapper: a preload that refuses network, writes outside the job
+    // directory, the cache, and allocations past the limit, the way bwrap and the cgroup do.
+    const preload = path.join(jobDir, "contain.cjs");
+    writeFileSync(
+      preload,
+      `const fs=require('fs'),net=require('net'),path=require('path');const cwd=process.cwd()+path.sep;const cache=${JSON.stringify(cacheDir)};
+const inside=(p)=>path.resolve(String(p)).startsWith(cwd);
+for(const k of ['writeFileSync','mkdirSync']){const o=fs[k];fs[k]=function(p,...a){if(!inside(p))throw new Error('EROFS');return o.call(this,p,...a)}}
+const rd=fs.readdirSync;fs.readdirSync=function(p,...a){if(path.resolve(String(p)).startsWith(cache))throw new Error('ENOENT');return rd.call(this,p,...a)};
+net.connect=function(){const s=new net.Socket();setImmediate(()=>s.emit('error',new Error('ENETUNREACH')));return s};
+let used=0;const alloc=Buffer.alloc;Buffer.alloc=function(n,...a){used+=n;if(used>256*1024*1024)throw new RangeError('limit');return alloc.call(this,n,...a)};`,
+    );
+    const contain = path.join(jobDir, "contain.sh");
+    writeFileSync(contain, `#!/bin/sh\nn="$1"; shift\nexec "$n" --require ${preload} "$@"\n`, { mode: 0o755 });
+    expect(await checkSandboxBoundary({ wrapper: contain, jobDir, cacheDir })).toEqual([]);
+    // Containing everything by breaking everything doesn't pass: the real query must still run.
+    const broken = path.join(jobDir, "broken.sh");
+    writeFileSync(broken, `#!/bin/sh\nn="$1"; shift\ncase "$*" in *sandbox-child*) exit 1;; esac\nexec "$n" --require ${preload} "$@"\n`, { mode: 0o755 });
+    expect((await checkSandboxBoundary({ wrapper: broken, jobDir, cacheDir })).some((p) => /real query can.t run/.test(p))).toBe(true);
+    rmSync(cacheDir, { recursive: true, force: true });
+  }, 90_000);
+
+  it("caps the total scratch a job writes, across files", async () => {
+    const { jobBytes } = await import("./sandbox");
+    const d = mkdtempSync(path.join(os.tmpdir(), "arthur-scratch-"));
+    writeFileSync(path.join(d, "a"), Buffer.alloc(1000));
+    writeFileSync(path.join(d, "input.duckdb"), Buffer.alloc(5000));
+    expect(jobBytes(d, new Set([path.join(d, "input.duckdb")]))).toBe(1000);
+    rmSync(d, { recursive: true, force: true });
+  });
 
   it("a production worker can't opt out of the wrapper", async () => {
     const { requiresWrapper } = await import("./sandbox");

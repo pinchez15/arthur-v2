@@ -1,0 +1,100 @@
+{
+  "score": 57,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 6,
+      "note": "The stack supports the solo workflow and adds both requested export options. The hosted decision still leaves the worker configuration, orchestration, and cost estimate open. §7.1–§7.2, §7.8, §9, §11."
+    },
+    {
+      "id": "C2",
+      "score": 4,
+      "note": "Versioned relink fixes the original checkpoint ordering. I reproduced a multipart identity collision and a numeric mismatch between the two engines."
+    },
+    {
+      "id": "C3",
+      "score": 6,
+      "note": "Signed-out offline reopen and explicit file-upload confirmation have test coverage. Preflight sends the filename and sampled fingerprint before confirmation, and hosted ownership and deletion remain unverified. §7.1–§7.2, §8–§9."
+    },
+    {
+      "id": "C4",
+      "score": 5,
+      "note": "Preparation keeps its undo history and story points now save worksheet and preparation definitions. A relink changes saved story values, and export can rerun the displayed query. §7.3, §7.7–§7.8."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "The assignment workflow, chart suggestions, aggregation labels, caveats, and SQL inspection support both audiences. §5, §7.3, §7.5, §8."
+    },
+    {
+      "id": "C6",
+      "score": 5,
+      "note": "The browser worker, virtual grid, and recorded 1 GB benchmark support the local path. Server staging, storage accounting, and sandbox enforcement still have gaps. §7.2, §9."
+    },
+    {
+      "id": "C7",
+      "score": 7,
+      "note": "Shared DuckDB SQL and the existing chart renderer keep the design focused. D9 and the running worker still specify different orchestration and isolation choices. §4, §9, §13."
+    },
+    {
+      "id": "C8",
+      "score": 6,
+      "note": "The repo contains a recorded browser benchmark, a passing Playwright status file, and targeted tests. The production wrapper, hosted two-account flow, and interrupted upload over 1 GiB remain unverified. §11."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "The production sandbox gate does not establish isolation.",
+      "evidence": "The wrapper mounts private `/tmp`, while the startup check treats a successful write to that mount as a host filesystem escape. Probe crashes and timeouts can count as containment. The wrapper also mounts the entire app tree, which exposes the default worker cache on the documented install path, and `prlimit --fsize` caps individual files. There is no aggregate scratch limit. The new test exercises a pass-through wrapper. [Wrapper](/Users/natepinches/dev/arthur.v2/server/worker/sandbox-wrapper.sh:16) · [Startup probes](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.ts:148) · [Cache location](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:19) · [Test](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.test.ts:121) · [Bubblewrap manual](https://manpages.debian.org/bookworm/bubblewrap/bwrap.1.en.html) · [prlimit manual](https://man7.org/linux/man-pages/man1/prlimit.1.html)",
+      "prd_ref": "§7.3, §9 and rubric security"
+    },
+    {
+      "defect": "Deletion and expiry can still strand uploads or publish a late export.",
+      "evidence": "Upload expiry suppresses abort errors and then deletes the records needed to retry. A project deleted while multipart creation is in flight can also lose the storage upload ID before the purge records it. The export path checks project existence before uploading and signing the result, leaving a window in which deletion can precede publication. The query deletion test has no barrier proving the query reached execution before deletion. [Upload creation](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:153) · [Purge trigger](/Users/natepinches/dev/arthur.v2/db/migrations/0006_retention.sql:10) · [Expiry](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:252) · [Export publication](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:351) · [Deletion test](/Users/natepinches/dev/arthur.v2/lib/server/flow.test.ts:270)",
+      "prd_ref": "§7.1, §7.2, §7.8, §9"
+    },
+    {
+      "defect": "Server quotas and deadlines leave staging and stored artifacts unbounded.",
+      "evidence": "The derived-size check reads account usage before upload without atomically reserving the actual size. Concurrent imports can pass against the same remaining space. The ledger excludes export artifacts and originals from failed ingests, and there is no per-project admission quota. Staging downloads every ready source before the deadline is checked, and storage transfers receive no cancellation signal. [Derived-size check](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:94) · [Usage ledger](/Users/natepinches/dev/arthur.v2/db/migrations/0007_derived_usage.sql:8) · [Query staging](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:289) · [Deadline check](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:345) · [Storage transfers](/Users/natepinches/dev/arthur.v2/lib/server/storage.ts:263)",
+      "prd_ref": "§7.2, §9 and rubric security"
+    },
+    {
+      "defect": "Resume can combine bytes from different files, and completion is not recoverable.",
+      "evidence": "The near-quota gate and storage-authoritative part list are fixed. In a read-only probe, two same-name, same-size files with the same modification time and different middle bytes produced the same resume key. A resumed upload can therefore retain parts from the first file. Large local relinks use the same sampled key to decide whether confirmation is required. Multipart completion also commits the object before recording its ingest job, so a crash between those steps leaves the retry looking for a multipart session that no longer exists. [File key](/Users/natepinches/dev/arthur.v2/lib/client/upload.ts:99) · [Resume reuse](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:132) · [Completion](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:204) · [Relink identity](/Users/natepinches/dev/arthur.v2/lib/client/import.ts:8)",
+      "prd_ref": "§7.1, §7.2, §9, §11 and the issue’s 1 GB+ resume requirement"
+    },
+    {
+      "defect": "Saved story points and chart exports can still change values.",
+      "evidence": "Story rendering substitutes saved datasets into the live project, so compilation resolves sources from the current manifest. Relink then drops the prior table. Export pins the first result it obtains, which can be a fresh query after the worksheet cache misses. Its unit test calls the export helper twice and never checks the worksheet’s displayed result. [Story rendering](/Users/natepinches/dev/arthur.v2/components/workspace/story-view.tsx:105) · [Source resolution](/Users/natepinches/dev/arthur.v2/lib/query/pipeline.ts:70) · [Relink cleanup](/Users/natepinches/dev/arthur.v2/lib/client/import.ts:110) · [Export cache](/Users/natepinches/dev/arthur.v2/lib/client/use-query.ts:85) · [Snapshot test](/Users/natepinches/dev/arthur.v2/lib/client/snapshot.test.ts:6)",
+      "prd_ref": "§7.7, §7.8, §10, §11"
+    },
+    {
+      "defect": "Identical SQL can return different numbers on the two compute paths.",
+      "evidence": "I ran the same integer sum against the checked-in Wasm and native adapters in memory. Wasm returned `9007199254740992` and native returned `\"9007199254740993\"`. The browser converter coerces Arrow DECIMAL/HUGEINT values to JavaScript numbers. The native path preserves unsafe integers as strings. [Browser conversion](/Users/natepinches/dev/arthur.v2/lib/engine/arrow.ts:43) · [Native normalization](/Users/natepinches/dev/arthur.v2/lib/engine/result.ts:13) · [Parity fixtures](/Users/natepinches/dev/arthur.v2/tests/parity.test.ts:66)",
+      "prd_ref": "§7.3, §7.5, §10, §11 and the issue’s compute parity requirement"
+    },
+    {
+      "defect": "The hosted architecture decision is incomplete.",
+      "evidence": "D9 names Inngest Connect and gVisor. The code uses authenticated HTTP wake and polling, and D26 specifies Bubblewrap. The candidate leaves the pilot instance and cost open, though the issue asks for a concrete host and rough storage and query-hour estimates. [D9](/Users/natepinches/dev/arthur.v2/docs/DECISIONS.md:15) · [D26](/Users/natepinches/dev/arthur.v2/docs/DECISIONS.md:125) · [Worker dispatch](/Users/natepinches/dev/arthur.v2/lib/server/dispatch.ts:6)",
+      "prd_ref": "§9, §11, §14 Q3 and the issue’s done criteria"
+    }
+  ],
+  "improvements": [
+    "Ship one pinned Linux worker image. Mount exact inputs read-only, isolate credentials and caches, and enforce cgroup-wide termination and aggregate scratch limits. Require a positive smoke test and independent filesystem, network, CPU, memory, PID, and scratch checks on that image.",
+    "Persist multipart and artifact intents before external writes. Make completion and abort retryable, fence publication against deletion, and test expiry and deletion with deterministic barriers during multipart creation, ingest, query, and export.",
+    "Atomically reserve actual bytes per project and account, including temporary exports and failed originals. Apply cancellable deadlines to staging and publication, and bound worker cache and scratch before accepting work.",
+    "Use a streaming content digest or verified per-part checksums for resume and relink. Run an interrupted upload over 1 GiB and an ownership check with two accounts against hosted Supabase.",
+    "Persist the chart result or retain the immutable source revision for saved stories. Hand the displayed result directly to chart export and verify parity after relink, cache eviction, and data changes. Preserve large integers and decimals across both transports and include them in parity fixtures.",
+    "Choose the deployed host and orchestration path, reconcile D9 with that choice, and publish approximate storage, egress, idle-worker, and occupied query-hour costs."
+  ],
+  "rival_does_better": [
+    "Names a concrete EC2 instance and region, estimates storage and compute costs, and shows how egress and utilization affect the pilot budget.",
+    "Specifies exact read-only input mounts, aggregate scratch bounds, and a deadline that covers staging. Its deployment tests exercise the isolation boundary independently of SQL validation.",
+    "Pins story points to immutable source versions and a chart result, and makes image export consume that same result. Those are stronger design guarantees, with deployment and browser validation still pending in the rival."
+  ],
+  "verdict": "revise",
+  "summary": "Round 4 fixes the ordinary near-quota resume path and the original relink checkpoint ordering, and adds transparent chart export and a server table export route. The hosted path still has blocking faults in isolation, deletion, resource accounting, and reproducibility. I reviewed commit `c21ca9f` and ran read-only probes that reproduced the file identity collision and numeric mismatch. I did not rerun the suites because they write artifacts and test data. The CappaWork brain calls were denied by the session approval policy.",
+  "computed_score": 57,
+  "model": "gpt-6.2-sol",
+  "seconds": 217
+}

@@ -1,5 +1,5 @@
-// Wakes the ingest worker for a queued job. Production uses the long-running worker
-// (server/worker/run.ts, woken by Inngest per D9); without a worker URL the job runs in this process
+// Wakes the ingest worker for a queued job (D30): an authenticated POST to the long-running
+// worker's /wake (server/worker/run.ts), which also polls; without a worker URL the job runs in this process
 // right after the response in development only; production leaves it queued for the worker.
 import { runIngest } from "./worker";
 

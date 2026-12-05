@@ -83,7 +83,7 @@ export async function deleteProject(uid: string, projectId: string): Promise<voi
 
 // ---------------------------------------------------------------- uploads
 
-export async function planUpload(uid: string, projectId: string, size: number, file?: { name: string; key: string }) {
+export async function planUpload(uid: string, projectId: string, size: number) {
   const L = limits();
   return asUser(uid, async (tx) => {
     const [p] = await tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`;
@@ -91,12 +91,13 @@ export async function planUpload(uid: string, projectId: string, size: number, f
     const [a] = await tx<{ bytes_reserved: string }[]>`SELECT bytes_reserved FROM public.accounts`;
     const used = Number(a?.bytes_reserved ?? 0);
     const quotaLeft = Math.max(0, L.quotaBytes - used);
-    // The same file has an open upload here: its space is already reserved, so resuming needs no more.
-    const [open] = file
-      ? await tx<{ parts_total: number }[]>`SELECT parts_total FROM public.uploads WHERE project_id = ${projectId} AND status = 'open' AND file_name = ${file.name} AND size = ${size} AND file_key = ${file.key} AND multipart_id IS NOT NULL AND expires_at > now() LIMIT 1`
-      : [];
-    const resuming = !!open;
-    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, resuming, fits: size <= L.maxFileBytes && (resuming || size * 2 <= quotaLeft) };
+    // This project's own open uploads, so the browser can tell whether the chosen file continues one
+    // (its space is already reserved). The match happens in the browser: nothing about the chosen
+    // file is sent before the student confirms.
+    const open = await tx<{ name: string; size: string; key: string }[]>`
+      SELECT file_name AS name, size, file_key AS key FROM public.uploads
+      WHERE project_id = ${projectId} AND status = 'open' AND file_key IS NOT NULL AND multipart_id IS NOT NULL AND expires_at > now()`;
+    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, open: open.map((o) => ({ ...o, size: Number(o.size) })), fits: size <= L.maxFileBytes && size * 2 <= quotaLeft };
   });
 }
 
@@ -164,7 +165,13 @@ export async function startUpload(uid: string, projectId: string, body: unknown)
   });
   try {
     const multipartId = await storage().createMultipart(objectKey);
-    await asUser(uid, (tx) => tx`UPDATE public.uploads SET multipart_id = ${multipartId} WHERE id = ${uploadId}`);
+    const [kept] = await asUser(uid, (tx) => tx`UPDATE public.uploads SET multipart_id = ${multipartId} WHERE id = ${uploadId} RETURNING id`);
+    // Deleted while storage was creating it: abort now. If that fails, the project's purge finds
+    // the upload under its prefix in storage and aborts it.
+    if (!kept) {
+      await storage().abortMultipart(objectKey, multipartId).catch(() => {});
+      throw new ApiError(404, "Project not found.");
+    }
   } catch (e) {
     await abortUpload(uid, uploadId);
     throw e;
@@ -203,10 +210,15 @@ export async function grantPart(uid: string, uploadId: string, part: number, ori
 
 export async function completeUpload(uid: string, uploadId: string): Promise<{ jobId: string }> {
   const u = await openUpload(uid, uploadId);
-  const parts = await storage().listParts(u.object_key, u.multipart_id!);
-  const total = parts.reduce((a, p) => a + p.size, 0);
-  if (parts.length !== u.parts_total || total !== Number(u.size)) throw new ApiError(409, `Only ${parts.length} of ${u.parts_total} parts arrived. Resume the upload.`);
-  await storage().completeMultipart(u.object_key, u.multipart_id!, parts);
+  // Retry-safe: if a previous call completed the object in storage but crashed before recording
+  // the job, the multipart session is gone and the object exists; record the job now.
+  const done = await storage().exists(u.object_key);
+  if (!done) {
+    const parts = await storage().listParts(u.object_key, u.multipart_id!);
+    const total = parts.reduce((a, p) => a + p.size, 0);
+    if (parts.length !== u.parts_total || total !== Number(u.size)) throw new ApiError(409, `Only ${parts.length} of ${u.parts_total} parts arrived. Resume the upload.`);
+    await storage().completeMultipart(u.object_key, u.multipart_id!, parts);
+  }
   const jobId = id("job");
   await asUser(uid, async (tx) => {
     await tx`UPDATE public.uploads SET status = 'completed' WHERE id = ${uploadId}`;

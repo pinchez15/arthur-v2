@@ -51,9 +51,11 @@ function cell(v: unknown, t: DataType): Cell {
     case Type.Decimal: {
       const d = t as unknown as { scale: number };
       // Arrow returns decimals as Uint32Array-backed BN; its string form is the unscaled integer.
-      const raw = typeof v === "object" && v !== null && "toString" in v ? String(v) : String(v);
-      const n = Number(raw) / 10 ** d.scale;
-      return n;
+      const raw = String(v);
+      // Whole numbers (HUGEINT sums, DECIMAL(p,0)) stay exact: a number when safe, else the digits,
+      // exactly as the native engine does (normalizeValue on a bigint).
+      if (d.scale === 0 && /^-?\d+$/.test(raw)) return normalizeValue(BigInt(raw));
+      return Number(raw) / 10 ** d.scale;
     }
     default:
       return normalizeValue(v);

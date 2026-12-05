@@ -6,6 +6,8 @@ export function toColumnType(raw: string): ColumnType {
   if (t === "VARCHAR" || t.startsWith("VARCHAR") || t === "UUID" || t === "ENUM" || t.startsWith("ENUM")) return "VARCHAR";
   if (["TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"].includes(t))
     return "BIGINT";
+  // A whole-number DECIMAL(p,0) is an integer: Arrow can't tell it from HUGEINT, so both paths agree.
+  if (/^DECIMAL\(\d+,\s*0\)$/.test(t)) return "BIGINT";
   if (t === "DOUBLE" || t === "FLOAT" || t === "REAL" || t.startsWith("DECIMAL")) return "DOUBLE";
   if (t === "BOOLEAN") return "BOOLEAN";
   if (t === "DATE") return "DATE";

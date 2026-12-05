@@ -6,13 +6,12 @@ import { saveNow, useWorkspace } from "@/lib/store/workspace";
 import { fileKey } from "@/lib/client/upload";
 
 /**
- * The file's identity for relinking. Files up to 256 MiB get a full SHA-256. Larger ones get a
- * sampled key ("k:" + SHA-256 of the first and last MiB, the size and the mtime), so every
- * file has one and a different file is still noticed.
+ * The file's identity for relinking. Files up to 256 MiB get a plain SHA-256. Larger ones get the
+ * chunked full-content key ("c:", see fileKey), so every byte of every file counts.
  */
 export async function sha256(file: File): Promise<string | undefined> {
   if (!crypto.subtle) return undefined;
-  if (file.size > 256 * 1024 * 1024) return `k:${await fileKey(file)}`;
+  if (file.size > 256 * 1024 * 1024) return fileKey(file);
   const h = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, "0")).join("");
 }

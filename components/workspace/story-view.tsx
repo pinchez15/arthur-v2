@@ -1,4 +1,7 @@
 "use client";
+import { captureStoryResult } from "@/lib/client/story-capture";
+import type { ChartState } from "@/lib/client/use-chart";
+import type { ChartQuery } from "@/lib/query/chart";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowUp, BookOpenText, ExternalLink, Plus, Trash2 } from "lucide-react";
@@ -37,7 +40,7 @@ export function StoryView() {
         {project.worksheets.map((w) => {
           const I = CHART_ICON[w.chart];
           return (
-            <DropdownMenuItem key={w.id} onSelect={() => addStoryPoint({ worksheetId: w.id })}>
+            <DropdownMenuItem key={w.id} onSelect={() => void captureStoryResult(addStoryPoint({ worksheetId: w.id }))}>
               <I /> {w.name}
             </DropdownMenuItem>
           );
@@ -112,7 +115,14 @@ function PointChart({ pt, live }: { pt: StoryPoint; live: Worksheet | undefined 
   // Points saved before snapshots existed fall back to the live sheet plus any saved filters.
   const legacy = useMemo(() => (live && !snap && pt.filters.length ? { ...live, filters: pt.filters } : live), [live, snap, pt.filters]);
   const w = snap?.worksheet ?? legacy!;
-  const chart = useChart(w, undefined, pinned);
+  // A saved result is shown as saved; only points still capturing (or saved before results were
+  // kept) compute from their pinned definitions.
+  const saved = snap?.result;
+  const computed = useChart(saved ? undefined : w, undefined, pinned);
+  const chart = useMemo<ChartState>(
+    () => (saved ? { query: saved.query as unknown as ChartQuery, values: saved.values, incomplete: null, error: null, loading: false, truncated: saved.truncated, ms: null } : computed),
+    [saved, computed],
+  );
   const drift = snap ? storyDrift(project, snap) : null;
   const filters = w.filters;
   const [numbers, setNumbers] = useState(false);
@@ -128,10 +138,10 @@ function PointChart({ pt, live }: { pt: StoryPoint; live: Worksheet | undefined 
           {drift && (drift.sheet || drift.data) && (
             <div className="mt-1 rounded-sm bg-warning-soft/40 px-2 py-1.5 text-caption text-ink">
               {drift.data
-                ? "The data behind this chart has changed since you saved this point (a file was relinked with different contents). The numbers below use the current data."
+                ? `The data behind this chart has changed since you saved this point (a file was relinked with different contents). ${saved ? "This point still shows the numbers as saved." : "The numbers below use the current data."}`
                 : `The sheet has changed since you saved this point on ${new Date(snap!.at).toLocaleDateString()}. This point still shows the saved version.`}{" "}
               {live && (
-                <button type="button" className="font-medium underline underline-offset-2" onClick={() => updateStoryPoint(pt.id, (sp) => void (sp.snapshot = storySnapshot(project, live.id)))}>
+                <button type="button" className="font-medium underline underline-offset-2" onClick={() => (updateStoryPoint(pt.id, (sp) => void (sp.snapshot = storySnapshot(project, live.id))), void captureStoryResult(pt.id))}>
                   Use the sheet as it is now
                 </button>
               )}
