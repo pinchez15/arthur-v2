@@ -1,7 +1,7 @@
 // Long-running ingest worker for the Linux host (D9). Polls the job queue (lease-based, so several
 // workers can run) and also accepts wake-ups on POST /wake. Run: pnpm worker (add --once to drain and exit).
 import { createServer } from "node:http";
-import { drainIngest, runProjectQuery, runPurges } from "@/lib/server/worker";
+import { drainIngest, evictStaleCache, runLifecycle, runProjectQuery, runPurges } from "@/lib/server/worker";
 import { ApiError } from "@/lib/server/service";
 import { closeDb } from "@/lib/server/db";
 
@@ -18,6 +18,7 @@ if (process.argv.includes("--once")) {
 }
 
 let running = false;
+let lastHousekeeping = 0;
 async function tick() {
   if (running) return;
   running = true;
@@ -26,6 +27,13 @@ async function tick() {
     if (n) console.log(`[worker] processed ${n} job(s)`);
     const p = await runPurges();
     if (p) console.log(`[worker] swept ${p} purge(s)`);
+    // Housekeeping at most once a minute.
+    if (Date.now() - lastHousekeeping > 60_000) {
+      lastHousekeeping = Date.now();
+      const l = await runLifecycle();
+      if (l.reaped || l.expired || l.retired) console.log("[worker] lifecycle", l);
+      await evictStaleCache();
+    }
   } catch (e) {
     console.error("[worker]", e);
   } finally {

@@ -175,7 +175,15 @@ export interface ChartInput {
 }
 
 export function compileChart(input: ChartInput): ChartQuery {
-  return humanise(compileChartRaw(input), input);
+  const clean = { ...input, worksheet: withCleanTitles(input.worksheet) };
+  return humanise(compileChartRaw(clean), clean);
+}
+
+/** A typed title of only spaces is no title: the chart falls back to its own, so axes are never blank. */
+export function withCleanTitles<W extends { format: { title?: string; subtitle?: string; xTitle?: string; yTitle?: string } }>(w: W): W {
+  const t = (s?: string) => (s && s.trim() ? s.trim() : undefined);
+  const f = w.format;
+  return { ...w, format: { ...f, title: t(f.title), subtitle: t(f.subtitle), xTitle: t(f.xTitle), yTitle: t(f.yTitle) } };
 }
 
 /**

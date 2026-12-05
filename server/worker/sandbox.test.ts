@@ -85,9 +85,31 @@ describe("sandboxed query execution", () => {
     if (!big.ok) expect(big.kind).toBe("too_large");
   });
 
-  it("a memory bomb fails inside the memory limit instead of taking the host down", async () => {
-    const r = await run("SELECT list(repeat('x', 1000)) FROM range(5000000)", { limits: { memoryMb: 128, deadlineMs: 20000 } });
+  it("a memory bomb that passes the SQL guard fails on memory, not on the guard", async () => {
+    // No table functions, so the guard lets it through; the string doubles until memory runs out.
+    const bomb = "WITH RECURSIVE r(i, s) AS (SELECT 1, repeat('x', 1024) UNION ALL SELECT i + 1, s || s FROM r WHERE i < 40) SELECT max(length(s)) FROM r";
+    const { serializeProbe, checkSerialized } = await import("@/lib/query/guard");
+    const { NativeEngine } = await import("@/lib/engine/native");
+    const probe = await NativeEngine.open();
+    const json = (await probe.query(serializeProbe(bomb))).rows[0]![0] as string;
+    probe.close();
+    expect(checkSerialized(json).ok).toBe(true);
+    const r = await run(bomb, { limits: { memoryMb: 128, deadlineMs: 30000 } });
     expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.kind).not.toBe("refused");
+      expect(r.reason).toMatch(/memory|Out of Memory|allocat|too large|exceeds/i);
+    }
+  });
+
+  it("refuses to run without the OS wrapper when one is required", async () => {
+    process.env.ARTHUR_REQUIRE_SANDBOX_WRAPPER = "1";
+    try {
+      const r = await run("SELECT 1");
+      expect(r).toMatchObject({ ok: false, kind: "error" });
+    } finally {
+      delete process.env.ARTHUR_REQUIRE_SANDBOX_WRAPPER;
+    }
   });
 });
 

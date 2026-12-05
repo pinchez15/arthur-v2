@@ -124,7 +124,13 @@ export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onB
         {(phase.kind === "uploading" || phase.kind === "processing") && (
           <section className="mt-8 rounded-lg bg-canvas p-6 shadow-4" aria-live="polite">
             <div className="flex items-center justify-between">
-              <p className="text-body-sm font-medium">{phase.kind === "uploading" ? "Uploading" : `Processing · ${phase.status}`}</p>
+              <p className="text-body-sm font-medium">
+                {phase.kind === "uploading"
+                  ? phase.plan.partsDone?.length
+                    ? `Resuming: ${phase.plan.partsDone.length} of ${phase.plan.partsTotal} parts were already uploaded`
+                    : "Uploading"
+                  : `Processing · ${phase.status}`}
+              </p>
               <Button variant="ghost" size="sm" onClick={() => abort.current?.abort()}>
                 <X /> Cancel
               </Button>
@@ -133,7 +139,7 @@ export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onB
               {phase.kind === "uploading" ? (
                 <motion.div className="h-full bg-link" animate={{ width: `${(phase.sent / phase.file.size) * 100}%` }} />
               ) : (
-reduceMotion ? <div className="h-full w-full bg-link/40" /> : <motion.div className="h-full w-1/3 bg-link" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.2 }} />
+                reduceMotion ? <div className="h-full w-full bg-link/40" /> : <motion.div className="h-full w-1/3 bg-link" animate={{ x: ["-100%", "300%"] }} transition={{ repeat: Infinity, duration: 1.2 }} />
               )}
             </div>
             <p className="mt-2 flex items-center gap-2 font-mono text-caption text-body">

@@ -27,8 +27,12 @@ export async function listProjects(uid: string): Promise<ProjectSummary[]> {
   return rows.map((r) => summarize(r.manifest));
 }
 
+export const PROJECT_ID = /^prj_[a-z0-9]{6,32}$/;
+
 export async function createProject(uid: string, manifest: unknown): Promise<{ id: string }> {
   const p = Project.parse(manifest);
+  // The id becomes part of storage keys: only Arthur's own id shape is accepted.
+  if (!PROJECT_ID.test(p.id)) throw new ApiError(400, "Invalid project id.");
   if (p.mode !== "server") throw new ApiError(400, "Only server projects are stored here.");
   if (p.sources.length) throw new ApiError(400, "A new server project starts empty; upload files after creating it.");
   await asUser(uid, (tx) => tx`INSERT INTO public.projects (id, name, manifest, retention_days) VALUES (${p.id}, ${p.name}, ${tx.json(p as never)}, ${limits().retentionDays})`).catch((e: { code?: string }) => {
@@ -97,7 +101,13 @@ const StartBody = z.object({
   name: z.string().min(1).max(120),
   options: ImportOptions,
   consent: z.object({ destination: z.string(), size: z.number(), retentionDays: z.number(), fileName: z.string(), acceptedAt: z.number() }),
+  /** Client-computed key for the file's content (hash of its first and last MiB, size, mtime). */
+  fileKey: z.string().max(200).optional(),
 });
+
+const MiB = 1024 * 1024;
+/** At least the configured size, and large enough that any allowed file fits in 9,000 parts (S3 allows 10,000). */
+export const partSizeFor = (size: number, configured: number) => Math.max(configured, Math.ceil(size / 9_000 / MiB) * MiB);
 
 export async function startUpload(uid: string, projectId: string, body: unknown) {
   const b = StartBody.parse(body);
@@ -107,8 +117,25 @@ export async function startUpload(uid: string, projectId: string, body: unknown)
     throw new ApiError(400, "The confirmation doesn't match this upload. Review the details and confirm again.");
   if (Math.abs(Date.now() - b.consent.acceptedAt) > 15 * 60_000) throw new ApiError(400, "The confirmation expired. Review the details and confirm again.");
   if (b.size > L.maxFileBytes) throw new ApiError(413, `Files up to ${fmtBytes(L.maxFileBytes)} can be processed on the server.`);
-  const partsTotal = Math.ceil(b.size / L.partSize);
+  const partSize = partSizeFor(b.size, L.partSize);
+  const partsTotal = Math.ceil(b.size / partSize);
   if (partsTotal > 10_000) throw new ApiError(413, "This file has too many parts for one upload.");
+
+  // The same file again (same name, size and content key) continues its pending upload: the
+  // student has just confirmed consent again, and the parts already stored aren't sent twice.
+  const fk = b.fileKey;
+  if (fk) {
+    const [open] = await asUser(uid, async (tx) => tx<{ id: string; source_id: string; object_key: string; multipart_id: string; part_size: number; parts_total: number }[]>`
+      SELECT id, source_id, object_key, multipart_id, part_size, parts_total FROM public.uploads
+      WHERE project_id = ${projectId} AND status = 'open' AND file_name = ${b.fileName} AND size = ${b.size} AND file_key = ${fk}
+        AND multipart_id IS NOT NULL AND expires_at > now()
+      ORDER BY created_at DESC LIMIT 1`);
+    if (open) {
+      await asUser(uid, (tx) => tx`UPDATE public.uploads SET consent = ${tx.json(b.consent)}, dataset_name = ${b.name}, options = ${tx.json(b.options as never)} WHERE id = ${open.id}`);
+      const stored = await storage().listParts(open.object_key, open.multipart_id).catch(() => []);
+      return { uploadId: open.id, sourceId: open.source_id, partSize: open.part_size, partsTotal: open.parts_total, destination: destinationLabel(), retentionDays: L.retentionDays, partsDone: stored.map((p) => p.part).sort((a, z) => a - z) };
+    }
+  }
 
   const sourceId = id("src");
   const uploadId = id("upl");
@@ -122,8 +149,8 @@ export async function startUpload(uid: string, projectId: string, body: unknown)
     const [r] = await tx`UPDATE public.accounts SET bytes_reserved = bytes_reserved + ${b.size} WHERE bytes_reserved + ${b.size} <= ${L.quotaBytes} RETURNING bytes_reserved`;
     if (!r) throw new ApiError(413, `This upload would go over your ${fmtBytes(L.quotaBytes)} storage limit. Delete a server project to make room.`);
     await tx`INSERT INTO public.sources (id, project_id, file_name, size, object_key, status) VALUES (${sourceId}, ${projectId}, ${b.fileName}, ${b.size}, ${objectKey}, 'uploading')`;
-    await tx`INSERT INTO public.uploads (id, project_id, source_id, object_key, size, part_size, parts_total, consent, file_name, dataset_name, options)
-      VALUES (${uploadId}, ${projectId}, ${sourceId}, ${objectKey}, ${b.size}, ${L.partSize}, ${partsTotal}, ${tx.json(b.consent)}, ${b.fileName}, ${b.name}, ${tx.json(b.options as never)})`;
+    await tx`INSERT INTO public.uploads (id, project_id, source_id, object_key, size, part_size, parts_total, consent, file_name, dataset_name, options, file_key)
+      VALUES (${uploadId}, ${projectId}, ${sourceId}, ${objectKey}, ${b.size}, ${partSize}, ${partsTotal}, ${tx.json(b.consent)}, ${b.fileName}, ${b.name}, ${tx.json(b.options as never)}, ${b.fileKey ?? null})`;
   });
   try {
     const multipartId = await storage().createMultipart(objectKey);
@@ -132,7 +159,7 @@ export async function startUpload(uid: string, projectId: string, body: unknown)
     await abortUpload(uid, uploadId);
     throw e;
   }
-  return { uploadId, sourceId, partSize: L.partSize, partsTotal, destination: destinationLabel(), retentionDays: L.retentionDays };
+  return { uploadId, sourceId, partSize, partsTotal, destination: destinationLabel(), retentionDays: L.retentionDays, partsDone: [] as number[] };
 }
 
 interface UploadRow {

@@ -51,4 +51,16 @@ describe("group counts and blanks", () => {
     const v2 = rowsToObjects(await db.query(compileChart({ worksheet: hidden, datasetSql: withBlankGroup, columns, calcFields: [] }).sql));
     expect(v2.some((r) => r.x === null)).toBe(false);
   });
+
+  it("a title of only spaces falls back to the chart's own title, so axes are never blank", () => {
+    const w = ws("bar", "avg");
+    const blank = { ...w, format: { ...w.format, title: "   ", xTitle: " ", yTitle: "\t" } };
+    const a = compileChart({ worksheet: w, datasetSql: data, columns, calcFields: [] }).labels;
+    const b = compileChart({ worksheet: blank, datasetSql: data, columns, calcFields: [] }).labels;
+    expect([b.title, b.xTitle, b.yTitle]).toEqual([a.title, a.xTitle, a.yTitle]);
+    expect(b.xTitle.trim()).not.toBe("");
+    const box = ws("boxplot", "none");
+    const bb = compileChart({ worksheet: { ...box, format: { ...box.format, xTitle: "  ", yTitle: "  " } }, datasetSql: data, columns, calcFields: [] }).labels;
+    expect(bb.xTitle.trim() && bb.yTitle.trim()).toBeTruthy();
+  });
 });

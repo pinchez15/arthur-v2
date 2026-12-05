@@ -7,6 +7,7 @@ import { FolderOpen, GraduationCap, MoreHorizontal, Plus, Table2, Trash2, Upload
 import { toast } from "sonner";
 import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModeBadge } from "./mode-badge";
 import { NewProjectDialog, type NewProjectInput } from "./new-project-dialog";
@@ -84,11 +85,19 @@ export function ProjectsView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Deleting can't be undone, so it always goes through a confirmation that says what is removed.
+  const [confirm, setConfirm] = useState<{ p: ProjectSummary; busy: boolean; error: string | null } | null>(null);
   const remove = async (p: ProjectSummary) => {
-    if (p.mode === "server") await session.deleteServerProject(p.id);
-    else await deleteLocal(p.id);
-    toast(`Deleted “${p.name}”`);
-    void refresh();
+    setConfirm({ p, busy: true, error: null });
+    try {
+      if (p.mode === "server") await session.deleteServerProject(p.id);
+      else await deleteLocal(p.id);
+      setConfirm(null);
+      toast(`Deleted \u201c${p.name}\u201d`);
+      void refresh();
+    } catch (e) {
+      setConfirm({ p, busy: false, error: `Arthur couldn\u2019t delete it: ${e instanceof Error ? e.message : String(e)}. Nothing was removed; try again.` });
+    }
   };
 
   const importArchive = () => {
@@ -197,7 +206,7 @@ export function ProjectsView() {
                           <FolderOpen /> Open
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem destructive onSelect={() => remove(p)}>
+                        <DropdownMenuItem destructive onSelect={() => setConfirm({ p, busy: false, error: null })}>
                           <Trash2 /> Delete project
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -215,6 +224,32 @@ export function ProjectsView() {
           </p>
         )}
       </main>
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && !confirm?.busy && setConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete &ldquo;{confirm?.p.name}&rdquo;?</DialogTitle>
+            <DialogDescription>
+              {confirm?.p.mode === "server"
+                ? "Its charts, story and cleaning steps are removed, and its files are deleted from Arthur\u2019s servers. This can\u2019t be undone."
+                : "Its data, charts, story and cleaning steps are removed from this browser. This can\u2019t be undone. Your original files on your computer aren\u2019t touched."}{" "}
+              Export a backup first if you might need it again.
+            </DialogDescription>
+          </DialogHeader>
+          {confirm?.error && (
+            <p role="alert" className="rounded-sm bg-error-soft px-3 py-2 text-body-sm text-error-deep">
+              {confirm.error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" disabled={confirm?.busy} onClick={() => setConfirm(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={confirm?.busy} onClick={() => confirm && void remove(confirm.p)}>
+              {confirm?.busy ? <Loader2 className="animate-spin" /> : <Trash2 />} Delete project
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <NewProjectDialog
         open={open}
         onOpenChange={setOpen}

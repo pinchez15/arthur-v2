@@ -14,7 +14,7 @@ process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
 
 const { emptyProject } = await import("@/lib/model/schema");
 const svc = await import("./service");
-const { runIngest, runProjectQuery, runPurges } = await import("./worker");
+const { runIngest, runProjectQuery, runPurges, runLifecycle, evictStaleCache } = await import("./worker");
 const { fsStorage, keys } = await import("./storage");
 const { destinationLabel, limits } = await import("./config");
 const { asService, closeDb } = await import("./db");
@@ -126,6 +126,52 @@ describe("server mode flow", () => {
     }
   }, 60_000);
 
+  it("resumes a pending upload of the same file, with the stored parts reported", async () => {
+    const start = (fileKey: string) => svc.startUpload(A, pid, { fileName: "again.csv", size: csv.length, name: "again", options, consent: consent(csv.length, "again.csv"), fileKey });
+    const first = await start("key-1");
+    expect(first.partsDone).toEqual([]);
+    const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, first.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
+    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    const again = await start("key-1");
+    expect(again).toMatchObject({ uploadId: first.uploadId, sourceId: first.sourceId, partsDone: [1] });
+    // A different file with the same name and size starts fresh.
+    const other = await start("key-2");
+    expect(other.uploadId).not.toBe(first.uploadId);
+    await svc.abortUpload(A, first.uploadId);
+    await svc.abortUpload(A, other.uploadId);
+  });
+
+  it("scales the part size so any allowed file fits in S3's part limit", () => {
+    expect(svc.partSizeFor(10 * 1024 * 1024, 16 * 1024 * 1024)).toBe(16 * 1024 * 1024);
+    const big = 500 * 1024 ** 3;
+    expect(Math.ceil(big / svc.partSizeFor(big, 16 * 1024 * 1024))).toBeLessThanOrEqual(9_000);
+  });
+
+  it("a forged ingest job can't pull another user's upload into a project", async () => {
+    // B uploads into B's own project.
+    const pb = emptyProject("B's project", "server");
+    await svc.createProject(B, pb);
+    const plan = await svc.startUpload(B, pb.id, { fileName: "secret.csv", size: csv.length, name: "secret", options, consent: consent(csv.length, "secret.csv") });
+    const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(B, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
+    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    await svc.completeUpload(B, plan.uploadId);
+    // A queues an ingest job in A's project whose payload names B's upload.
+    const { asUser } = await import("./db");
+    await asUser(A, (tx) => tx`INSERT INTO public.sources (id, project_id, file_name, size, object_key, status) VALUES ('src_forged', ${pid}, 'x.csv', 1, 'x', 'uploading')`);
+    await asUser(A, (tx) => tx`INSERT INTO public.jobs (id, project_id, kind, payload) VALUES ('job_forged', ${pid}, 'ingest', ${tx.json({ uploadId: plan.uploadId, sourceId: "src_forged" })})`);
+    expect(await runIngest("job_forged")).toBe(true);
+    const [job] = await asService((tx) => tx<{ status: string }[]>`SELECT status FROM public.jobs WHERE id = 'job_forged'`);
+    expect(job!.status).toBe("failed");
+    const { project } = await svc.getProject(A, pid);
+    expect(project.sources.some((s) => s.id === "src_forged")).toBe(false);
+    await asService((tx) => tx`DELETE FROM public.sources WHERE id = 'src_forged'`);
+    await svc.deleteProject(B, pb.id);
+  });
+
+  it("rejects project ids that aren't Arthur's shape", async () => {
+    await expect(svc.createProject(A, { ...emptyProject("Bad", "server"), id: "prj_../../etc" })).rejects.toMatchObject({ status: 400 });
+  });
+
   it("rejects a stale save and keeps server-owned sources", async () => {
     const { project, version } = await svc.getProject(A, pid);
     const renamed = { ...project, name: "Renamed", sources: [] };
@@ -169,6 +215,42 @@ describe("server mode flow", () => {
     expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(false);
     const [after] = await asService((tx) => tx<{ done_at: Date | null }[]>`SELECT done_at FROM public.purges WHERE project_id = ${p3.id}`);
     expect(after!.done_at).not.toBeNull();
+  });
+
+  it("housekeeping: reaps dead jobs, expires stale uploads and retires unopened projects", async () => {
+    const p4 = emptyProject("Old", "server");
+    await svc.createProject(A, p4);
+    // A job whose third attempt crashed.
+    await asService((tx) => tx`INSERT INTO public.jobs (id, owner, project_id, kind, payload, status, attempt, lease_expires_at) VALUES ('job_dead', ${A}, ${p4.id}, 'ingest', '{}', 'running', 3, now() - interval '1 minute')`);
+    // An upload left open past its expiry.
+    const plan = await svc.startUpload(A, p4.id, { fileName: "stale.csv", size: csv.length, name: "stale", options, consent: consent(csv.length, "stale.csv") });
+    await asService((tx) => tx`UPDATE public.uploads SET expires_at = now() - interval '1 minute' WHERE id = ${plan.uploadId}`);
+    const before = await asService((tx) => tx<{ b: string }[]>`SELECT bytes_reserved AS b FROM public.accounts WHERE owner = ${A}`);
+    const r1 = await runLifecycle();
+    expect(r1.reaped).toBeGreaterThanOrEqual(1);
+    expect(r1.expired).toBeGreaterThanOrEqual(1);
+    const [job] = await asService((tx) => tx<{ status: string }[]>`SELECT status FROM public.jobs WHERE id = 'job_dead'`);
+    expect(job!.status).toBe("failed");
+    // The unfinished source and its upload record are gone (the upload cascades with its source).
+    expect(await asService((tx) => tx`SELECT 1 FROM public.uploads WHERE id = ${plan.uploadId}`)).toHaveLength(0);
+    expect(await asService((tx) => tx`SELECT 1 FROM public.sources WHERE id = ${plan.sourceId}`)).toHaveLength(0);
+    const after = await asService((tx) => tx<{ b: string }[]>`SELECT bytes_reserved AS b FROM public.accounts WHERE owner = ${A}`);
+    expect(Number(after[0]!.b)).toBe(Number(before[0]!.b) - csv.length);
+    // Not opened for longer than its retention period: retired, and its files queued for purge.
+    await asService((tx) => tx`UPDATE public.projects SET last_opened_at = now() - make_interval(days => retention_days + 1) WHERE id = ${p4.id}`);
+    expect((await runLifecycle()).retired).toBe(1);
+    await expect(svc.getProject(A, p4.id)).rejects.toMatchObject({ status: 404 });
+    const [purge] = await asService((tx) => tx<{ prefix: string }[]>`SELECT prefix FROM public.purges WHERE project_id = ${p4.id}`);
+    expect(purge!.prefix).toBe(keys.project(A, p4.id));
+  });
+
+  it("evicts cached copies of sources that no longer exist", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    mkdirSync(process.env.ARTHUR_CACHE_DIR!, { recursive: true });
+    const stale = path.join(process.env.ARTHUR_CACHE_DIR!, "src_gone-x.duckdb");
+    writeFileSync(stale, "x");
+    expect(await evictStaleCache()).toBeGreaterThanOrEqual(1);
+    expect(existsSync(stale)).toBe(false);
   });
 
   it("deletes the project, its rows and its stored files", async () => {

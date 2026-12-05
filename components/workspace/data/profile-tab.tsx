@@ -46,6 +46,7 @@ export function ProfileTab({ datasetId, compiled }: { datasetId: string; compile
             <Info className="size-4 shrink-0" /> Issues are suggestions, not errors. Fixing one adds a named step you can undo; the original file is never changed.
           </p>
         )}
+        <CheckDone />
       </div>
       <div className="grid gap-3 px-6 pb-8 sm:grid-cols-2 xl:grid-cols-3">
         {profile.columns.map((c, i) => (
@@ -98,7 +99,7 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
       </header>
       <div className="grid grid-cols-3 gap-2 px-4 pt-3 text-caption">
         <Mini label="Blank" value={`${p.nulls.toLocaleString()}`} sub={p.nulls ? `${Math.round(nullPct * 1000) / 10}%` : undefined} />
-        <Mini label="Distinct (est.)" value={p.distinct.toLocaleString()} title="Estimated with a fast approximate count; exact for small columns." />
+        <Mini label="Distinct (est.)" value={p.distinct.toLocaleString()} title="Estimated with a fast approximate count, so it can be off by a few percent. Use Group or a SQL count for an exact number." />
         {numeric && p.distinct > 12 ? (
           <Mini label="Mean" value={fmt(p.mean)} />
         ) : numeric ? (
@@ -227,5 +228,23 @@ function TopValues({ rows, total }: { rows: { value: string | null; n: number }[
       })}
     </ul>
     </>
+  );
+}
+
+/** For assignments: once the student has read the profile, one click ticks "Check the data". */
+function CheckDone() {
+  const enabled = useWorkspace((s) => s.project?.assignment.enabled);
+  const done = useWorkspace((s) => !!s.project?.assignment.done.check);
+  const update = useWorkspace((s) => s.update);
+  if (!enabled) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-canvas px-4 py-3 shadow-hairline">
+      <p className="min-w-0 flex-1 text-body-sm text-body">
+        {done ? "\u201cCheck the data\u201d is ticked in your checklist." : "When you\u2019ve read each column\u2019s type, blanks and odd values, tick \u201cCheck the data\u201d in your checklist."}
+      </p>
+      <Button variant={done ? "ghost" : "secondary"} size="sm" onClick={() => update((p) => void (p.assignment.done.check = !done))}>
+        {done ? "Untick" : "I\u2019ve checked the data"}
+      </Button>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 // "What this chart shows / can't tell you" — templated, deterministic explanations (decision D2).
 // Describes the encoding and its limits. Never states findings or conclusions about the data (PRD §4, §8).
 import type { Worksheet } from "@/lib/model/schema";
-import { aggLabel } from "@/lib/query/chart";
+import { aggLabel, OUTLIER_CAP } from "@/lib/query/chart";
 import { displayName, humaniseLabel } from "@/lib/query/display-name";
 
 export interface Explanation {
@@ -60,6 +60,7 @@ export function explain(w: Worksheet): Explanation {
       shows.push(`For each ${x ?? "group"}: the box spans the middle 50% of ${y ?? "values"} (Q1 to Q3), the line is the median, whiskers reach the furthest points within 1.5 × IQR, and dots beyond are outliers.`);
       cannot.push("How many rows are in each group, or whether the distribution has two peaks.");
       checks.push("Compare group sizes (n) before comparing medians.");
+      checks.push(`Each group draws at most ${OUTLIER_CAP} outlier dots, the furthest from the median. "Show the numbers" lists how many each group has.`);
       break;
     case "heatmap":
       shows.push(`Each cell's shade is ${measure} for one combination of ${x ?? "x"} and ${y ?? "y"}.`);

@@ -1,0 +1,769 @@
+{
+  "screens": [
+    {
+      "name": "export",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The ink Download button, soft settings pane, and stacked card shadow match the tokens."
+        },
+        {
+          "id": "U2",
+          "score": 7,
+          "note": "Download stays prominent at both widths, but the printed-text grid cannot contain long unbroken notes."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Geist carries the controls and proof transcript, with mono reserved for output dimensions."
+        },
+        {
+          "id": "U4",
+          "score": 7,
+          "note": "View full size uses the Motion dialog on entry, but closing it removes the entire dialog before exit can run."
+        },
+        {
+          "id": "U5",
+          "score": 6,
+          "note": "The format-specific proof and Copy PNG label are clearer, but SVG Download can report success for a broken image."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "The proof has alt text and a readable transcript, but the transcript disclosure has a 16 px text line as its target."
+        },
+        {
+          "id": "U7",
+          "score": 5,
+          "note": "The pictured box plot has both titles and quartile wording, but custom axes can disappear and the image omits mark and outlier limits."
+        },
+        {
+          "id": "U8",
+          "score": 7,
+          "note": "The download and full-size controls are consistent, but the SVG proof has no inline response when its image fails to decode."
+        }
+      ]
+    },
+    {
+      "name": "import-preview",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The white settings pane, near-white table striping, and ink Import button fit the system."
+        },
+        {
+          "id": "U2",
+          "score": 7,
+          "note": "Import is easy to find, but the sideways-scroll instruction sits after all 100 preview rows."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Mono distinguishes inferred types and field names from plain-language setting labels."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "Import progress uses Motion and replaces the traveling indicator with a static fill under reduced motion."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "The first-100-rows label and example code explain inference well, but the other columns and their type overrides are easy to miss."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "The preview has a named keyboard-scroll region, but blank-marker chips and type selectors keep compact touch targets."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "Numbers align right, blanks have a text label, and preview cells wrap to show their values."
+        },
+        {
+          "id": "U8",
+          "score": 7,
+          "note": "At 1280 the fade washes out the next header, while no visible instruction accompanies the fade in the opening viewport."
+        }
+      ]
+    },
+    {
+      "name": "landing",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 9,
+          "note": "The full-width hero mesh, ink CTA, and restrained chart card make the intended visual language recognizable."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "Start a project is the clear primary action and the sample is secondary at both widths."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Tight 48 px display type carries the headline, while filenames and chart ticks use mono."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The hero and sample illustration stay still while button states use short transitions."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "The local promise and sample entry are clear, but a failure during sample import after project creation becomes a generic project-open error."
+        },
+        {
+          "id": "U6",
+          "score": 8,
+          "note": "The CTAs are named keyboard links, and the sample chart has a text equivalent with the actual means."
+        },
+        {
+          "id": "U7",
+          "score": 9,
+          "note": "The penguin chart shows exact means, grams, a zero baseline, and two excluded blanks."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "The wordmark, nav controls, and product illustration share the same spacing and hairline treatment."
+        }
+      ]
+    },
+    {
+      "name": "new-project",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The layered modal shadow, selected ink outline, and dashed unavailable card fit the surface hierarchy."
+        },
+        {
+          "id": "U2",
+          "score": 9,
+          "note": "Name, compute choice, and assignment mode read in order, with one clear Create project action at both sizes."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The heading uses the display token, and supporting copy stays in readable Geist."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The mounted dialog uses 180 ms Motion entry and 120 ms exit, with transforms covered by the reduced-motion preference."
+        },
+        {
+          "id": "U5",
+          "score": 8,
+          "note": "The dialog explains browser processing and server availability, and preserves the form with an inline alert when saving fails."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "The radio cards support arrow keys, but the externally opened dialog has no explicit return-focus target on close."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "The processing cards communicate storage and the approximate local file-size guidance plainly."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Focus, selected, unavailable, and Creating states are distinct and use the shared controls."
+        }
+      ]
+    },
+    {
+      "name": "overview",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "Checklist, data, sheets, and audit cards use the same white surfaces and shallow stacked elevation."
+        },
+        {
+          "id": "U2",
+          "score": 9,
+          "note": "Open the profile is now the obvious next action, and the two-column inventory stays balanced at both widths."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The project title has display tracking, with mono confined to metadata and timestamps."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The workspace uses a short Motion transition into Overview and leaves the inventory still."
+        },
+        {
+          "id": "U5",
+          "score": 8,
+          "note": "The next-step card repeats the checklist's pending action and takes the student directly to the profile."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "The next-step and dataset buttons are keyboard reachable, but the checklist's review toggle and text remain small adjacent touch targets."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "The dataset inventory groups row and column counts, and the audit separates timestamps, operations, and row totals."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "The profile link, sheet link, and audit rows share consistent alignment and icon sizing."
+        }
+      ]
+    },
+    {
+      "name": "prepare-preview",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "History, form, and proof use the expected surface steps, with ink reserved for Apply step and selected controls."
+        },
+        {
+          "id": "U2",
+          "score": 7,
+          "note": "At 1280 the empty history still takes 340 px, leaving the before-and-after table 280 px and forcing routine values onto two lines."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Raw values and row counts are mono, while instructions and control labels stay in Geist."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The step chooser and form transition through Motion at 140 ms, with reduced motion configured globally."
+        },
+        {
+          "id": "U5",
+          "score": 8,
+          "note": "The merge choices are opt-in, and the proof shows unchanged row count and the exact nine edits before Apply."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "All steps now meets the target minimum, but the cluster selection controls and Keep as inputs stay compact on touch."
+        },
+        {
+          "id": "U7",
+          "score": 9,
+          "note": "The proof shows all three mappings, exposes whitespace with visible markers, and right-aligns the counts."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "The selected groups, canonical names, and apply control have coherent spacing and control states."
+        }
+      ]
+    },
+    {
+      "name": "prepare-steps",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The operation cards, grouped technical eyebrows, and shallow history styling fit the workbench tokens."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "History remains next to the grouped step chooser, and the lower SQL card is reachable by scrolling at 1280."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Geist gives operation names clear priority over hints, with mono reserved for counts and metadata."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "A new history row enters with Motion, and the chooser returns through the short form transition."
+        },
+        {
+          "id": "U5",
+          "score": 8,
+          "note": "The screen names the applied merge, exposes Undo, and explains that the next step will be previewed."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "Undo and Redo are named controls, but What it merged remains a 24 px disclosure on touch."
+        },
+        {
+          "id": "U7",
+          "score": 7,
+          "note": "History reports nine edits, but What it merged saves total cluster membership instead of the per-mapping changed-row counts shown in the preview."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Undo availability, operation tiles, and the active Prepare tab are visually coherent."
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "White profile cards and semantic amber checks sit naturally on the near-white canvas."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "Dataset totals and checks lead into three columns of profiles at both widths."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Field names and types are mono, with tabular summary counts and readable explanatory copy."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The workspace animates entry and keeps resolved profile cards and bars stationary."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "Fix clearly opens a reversible step, but the profile never tells students to tick Check the data after reviewing it."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "Histogram ranges now have a keyboard-operable disclosure, but long values in Most common values truncate with no full-value control."
+        },
+        {
+          "id": "U7",
+          "score": 7,
+          "note": "Histograms now show a baseline and range counts, but the distinct-count tooltip promises exactness for small columns while the query always estimates."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "The warning badge, Fix button, and repeated field-card anatomy scan consistently."
+        }
+      ]
+    },
+    {
+      "name": "projects",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The plain canvas, ink New project action, and restrained assignment badge follow the tokens."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "New project leads Import backup, and the first project card sits on a stable grid at both sizes."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The display heading, project name, and mono file counts establish a clear type hierarchy."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "Motion handles list insertion, removal, and reflow while the initial project list stays still."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "The whole project card opens the project, but a failed storage read is converted to an empty list after a transient toast."
+        },
+        {
+          "id": "U6",
+          "score": 8,
+          "note": "The project card is a link and its separately focusable menu has a project-specific accessible name."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "File and chart counts, edit recency, and browser storage are easy to distinguish."
+        },
+        {
+          "id": "U8",
+          "score": 7,
+          "note": "The labeled overflow menu is tidy, but Delete project calls removal directly without confirmation, undo, or a local failure state."
+        }
+      ]
+    },
+    {
+      "name": "projects-empty",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The mesh sits behind the full first-run panel, with a single ink pill and neutral backup action."
+        },
+        {
+          "id": "U2",
+          "score": 9,
+          "note": "New project leads, the penguins dataset is a distinct secondary route, and backup import stays outside the hero."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Display and body sizes establish the onboarding hierarchy, with mono reserved for storage."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The empty state stays still, and starting the sample changes the initiating button's state."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "Both first-run paths are discoverable, but an unreadable project store can still lead to the same Start your first project message."
+        },
+        {
+          "id": "U6",
+          "score": 8,
+          "note": "The first-run CTAs are large, named, and keyboard reachable, with a visible pending label on the sample action."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "The empty state names the supported file options, the sample size, and browser storage usage."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Panel spacing, CTA sizing, and the backup control match the rest of onboarding."
+        }
+      ]
+    },
+    {
+      "name": "rows",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "Hairline dividers, soft headers, and the restrained sort icons suit the dense data surface."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "The grid fills the work area, with a persistent footer cue for additional columns at both widths."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Field headers and types are mono, and numeric cells use tabular figures."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "Scrolling and sorting keep the grid stable while loading feedback stays in pending rows."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "The footer explains view-only sorting, but a failed count has no inline retry."
+        },
+        {
+          "id": "U6",
+          "score": 6,
+          "note": "The active-descendant check follows virtual row indices, but failed rows only render column zero and the retry button shares the grid's arrow handler."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "Numbers align right, blank is explicit, and the focused-cell footer exposes values longer than a cell."
+        },
+        {
+          "id": "U8",
+          "score": 7,
+          "note": "The normal grid is clean, but a failed page can put Try again in an overscan row outside the viewport."
+        }
+      ]
+    },
+    {
+      "name": "sheet-bar",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "Ink controls, the soft blue numeric pill, and the chart's token blue sit on the expected surface ladder."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "The active worksheet name wraps fully at both widths, and the chart still gets the center pane."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The human-readable chart title uses Geist, while field names and axis ticks use mono."
+        },
+        {
+          "id": "U4",
+          "score": 9,
+          "note": "The picker indicator moves in 150 ms, and the chart crossfade avoids a blank frame and skips under reduced motion."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "Explain names the average and its limits plainly, but the checklist can mark the chart chosen before data query or render succeeds."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "Chart-type radios and Show the numbers offer keyboard paths, but field buttons remain below 24 px and shelf actions lack 44 px touch targets."
+        },
+        {
+          "id": "U7",
+          "score": 6,
+          "note": "The captured bars start at zero and name the average, but Format accepts whitespace as a visible axis title override."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Chart tabs, shelf pills, and the explanation form look consistent, with a clean two-line worksheet selection."
+        }
+      ]
+    },
+    {
+      "name": "sheet-box",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "Token-blue boxes, neutral whiskers, and soft panel surfaces match the analytical palette."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "The box plot and explanation are visible together at both widths, and the compact footer wraps cleanly."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The quartile subtitle uses technical mono, while the student's explanation stays in Geist."
+        },
+        {
+          "id": "U4",
+          "score": 9,
+          "note": "The Motion chart swap crossfades the old and new plot and honors reduced motion explicitly."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "Explain defines quartiles and asks for group-size checks, but omits that only 200 outlier points per group can be drawn."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "The plot has a named numbers view, but its conditionally mounted dialog provides no explicit focus return to the opener."
+        },
+        {
+          "id": "U7",
+          "score": 6,
+          "note": "Null-safe grouping and the pictured quartile labels are improved, but outlier caps and whitespace-only axis overrides remain."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "The raw-measure shelf, unavailable Color slot, and saved explanation visually distinguish their states."
+        }
+      ]
+    },
+    {
+      "name": "sheet-start",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "Soft shelves, white suggestion cards, and compact chart icons fit the workbench."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "Suggestions lead the empty canvas, with the final row reachable in the central scroll pane at 1280."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "Suggestion titles and rationales use Geist, while chart types and fields use technical mono."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The workspace entry and chart-picker indicator use short Motion transitions while suggestions stay still."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "Every suggestion says why it fits, but a recommendation query failure can leave the grid empty without recovery guidance."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "The field menu provides a keyboard alternative to dragging, but the field and menu controls are undersized on touch."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "The starting cards distinguish averages, counts, distributions, and relationships before any plot is drawn."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Empty shelf hints, selected chart type, and the disabled Add to story state are coherent."
+        }
+      ]
+    },
+    {
+      "name": "story",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The ink Add point action, white story card, and soft editor fields follow the surface hierarchy."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "Chart and narrative fields sit together in a balanced card at both widths."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The story heading and writing prompts use Geist, with mono for plot metadata and axis ticks."
+        },
+        {
+          "id": "U4",
+          "score": 7,
+          "note": "Adding and reordering cards uses Motion, but closing Numbers unmounts the dialog before its exit transition."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "The prompts are specific, but the linked sheet explanation is absent even when Explain it in your words is already checked."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "Numbers, Open sheet, and reorder controls have names and larger touch targets, but closing Numbers has no explicit focus return."
+        },
+        {
+          "id": "U7",
+          "score": 6,
+          "note": "The captured plot retains both axis titles and quartile wording, but the live card inherits blank title overrides and omits the per-group outlier limit."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Numbering, disabled reorder buttons, and chart and writing sections read as one component."
+        }
+      ]
+    },
+    {
+      "name": "workspace-first-run",
+      "scores": [
+        {
+          "id": "U1",
+          "score": 8,
+          "note": "The mesh stays behind the first-run hero, and Choose a file is the only ink pill."
+        },
+        {
+          "id": "U2",
+          "score": 8,
+          "note": "The file action, supported formats, and three sample cards read in order at both widths."
+        },
+        {
+          "id": "U3",
+          "score": 8,
+          "note": "The heading uses the display token, while file formats and source attribution use mono."
+        },
+        {
+          "id": "U4",
+          "score": 8,
+          "note": "The hero stays still, and a sample button signals progress only after it is selected."
+        },
+        {
+          "id": "U5",
+          "score": 7,
+          "note": "The import promise and sample descriptions are clear, but sample-load failure appears only in a toast without a persistent retry at the card."
+        },
+        {
+          "id": "U6",
+          "score": 7,
+          "note": "Choose a file and the sample cards have full keyboard access, but compact shell and checklist controls remain undersized on touch."
+        },
+        {
+          "id": "U7",
+          "score": 8,
+          "note": "The cards identify real versus synthetic data and explain the messy survey's intended practice cases."
+        },
+        {
+          "id": "U8",
+          "score": 8,
+          "note": "Sample card spacing, aligned attribution, and the loading treatment are consistent."
+        }
+      ]
+    }
+  ],
+  "blocking_defects": [
+    {
+      "screen": "export",
+      "defect": "A source note can make the downloaded SVG unreadable.",
+      "evidence": "An in-memory call to the actual footer renderer with “Budget $& notes” produced two closing SVG tags. The final string replacement interprets the escaped note as replacement syntax. Download still treats the resulting Blob as a successful export. [Footer renderer](/Users/natepinches/dev/arthur.v2/lib/chart/export.ts:174) [Download handler](/Users/natepinches/dev/arthur.v2/components/workspace/export-view.tsx:170)"
+    },
+    {
+      "screen": "sheet-bar",
+      "defect": "Format can remove a required axis title.",
+      "evidence": "The Format inputs save a title made of spaces, and the chart compiler passes it through. A read-only render with the installed Vega packages confirmed an invisible horizontal title. [Format controls](/Users/natepinches/dev/arthur.v2/components/workspace/sheet/side-panels.tsx:115) [Bar axis encoding](/Users/natepinches/dev/arthur.v2/lib/query/chart.ts:254)"
+    },
+    {
+      "screen": "sheet-box",
+      "defect": "Format can remove a required box-plot axis title.",
+      "evidence": "The box-plot compiler accepts the same whitespace-only override for Major or Hours studied and sends it to Vega. [Box-plot axis encoding](/Users/natepinches/dev/arthur.v2/lib/query/chart.ts:368)"
+    },
+    {
+      "screen": "story",
+      "defect": "A linked chart can appear without a required axis title.",
+      "evidence": "Story renders the live worksheet configuration, including a whitespace-only title saved in Format. The story card has no fallback for it. [Linked chart](/Users/natepinches/dev/arthur.v2/components/workspace/story-view.tsx:105)"
+    },
+    {
+      "screen": "export",
+      "defect": "PNG and SVG can ship without a required axis title.",
+      "evidence": "The proof and download share the worksheet's compiled axis definitions. The printed-text transcript also treats a whitespace-only title as present. [Shared proof and output renderer](/Users/natepinches/dev/arthur.v2/components/workspace/export-view.tsx:45)"
+    }
+  ],
+  "improvements": [
+    "Export footer and proof. Insert escaped SVG text with a callback or XML serializer, validate the resulting SVG before offering Download, and apply overflow wrapping to the printed-text transcript. Warn beside the source field if any footer content is shortened.",
+    "Chart Format, Story, and Export. Normalize whitespace-only axis overrides back to generated titles in the shared compiler. Assert that visible axes retain readable titles in on-screen, PNG, and SVG rendering.",
+    "Sheet, Story, and exported charts. Compute blank exclusions before display limits. Carry omitted mark and outlier counts into the sheet, story card, and image itself, even when the optional method note is off.",
+    "Rows grid. Keep the active cell mounted or deliberately move the active descendant to an existing cell. Put retries for failed counts and pages in the visible footer or an error row, and isolate retry-button keyboard events from grid navigation.",
+    "Assignment rail and chart builder. Add a visible Mark data reviewed action to Profile, and complete Choose a chart after a successful render. Give the checklist, field controls, and shelf actions 44 px touch targets.",
+    "Import preview. Move the sideways-scroll cue next to First 100 rows, keep it visible while reviewing types, and use a persistent inline retry for failed imports.",
+    "Project and sample flows. Preserve existing project state when storage reads fail, show a persistent retry for sample loading, and distinguish sample import failure from project open failure. Return focus to the initiating control when a dialog closes.",
+    "Prepare preview and history. Give the comparison table more room at 1280 by shrinking the history rail, and persist changed-row counts by before-and-after value so the history can reproduce the reviewed mapping.",
+    "Profile cards. Correct the distinct-count tooltip, give long category values a keyboard-accessible full-value view, and show interval boundaries unambiguously in the histogram disclosure.",
+    "Story point and Numbers dialog. Make the linked sheet explanation available as a reference while the student writes, and keep the dialog mounted through exit with explicit focus restoration."
+  ],
+  "verdict": "revise",
+  "summary": "Round 5 fixes the clipped worksheet name at both sizes and bounds the export footer for the prior long-note case. The overview's Profile action and histogram disclosure are also verified. Malformed SVG output and removable axis titles still block acceptance. I reviewed all 16 screen pairs and checked source with targeted in-memory rendering. The candidate's test suite was not rerun. Automatic approval policy denied the Cappa Brain calls.",
+  "ui_min": 5,
+  "ui_mean": 7.7,
+  "model": "gpt-6.2-sol",
+  "seconds": 281
+}

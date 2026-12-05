@@ -15,7 +15,7 @@ import { compileChart, MAX_MARKS, methodLine } from "@/lib/query/chart";
 import { compileDataset } from "@/lib/query/pipeline";
 import { rowsToObjects } from "@/lib/engine/result";
 import { buildSpec, exportChart } from "@/lib/chart/render";
-import { canvasMeasure, fileNameFor, fingerprint, footerHeight, footerLines, textScale, wrapFooter, SIZES, svgToPng, tableSvg, withFooterPng, withFooterSvg, type SizeId } from "@/lib/chart/export";
+import { assertWellFormedSvg, canvasMeasure, fileNameFor, fingerprint, footerHeight, footerLines, textScale, wrapFooter, SIZES, svgToPng, tableSvg, withFooterPng, withFooterSvg, type SizeId } from "@/lib/chart/export";
 import { exportProjectArchive } from "@/lib/store/archive";
 import { getBrowserEngine } from "@/lib/engine/browser/duckdb";
 import { dbNameFor } from "@/lib/store/local";
@@ -57,7 +57,7 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   const subtitle = [w.format.subtitle, methodLine(q.labels, values)].filter(Boolean) as string[];
   const text: Rendered["text"] = { title: q.labels.title, subtitle, footer: lines };
   if (w.chart === "table") {
-    const svg = withFooterSvg(tableSvg(q.labels.title, q.spec.columns as never, values, width, chartH, t), lines, t, measure);
+    const svg = assertWellFormedSvg(withFooterSvg(tableSvg(q.labels.title, q.spec.columns as never, values, width, chartH, t), lines, t, measure));
     return { blob: opts.format === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : await svgToPng(svg, opts.scale), text };
   }
   Object.assign(text, { x: q.labels.xTitle || undefined, y: q.labels.yTitle || undefined, color: q.labels.colorTitle });
@@ -66,7 +66,7 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   spec.spec.title = { text: q.labels.title, subtitle };
   const blob = await exportChart(spec, opts.format, opts.scale);
   if (opts.format === "png") return { blob: await withFooterPng(blob, lines, opts.scale, t), text };
-  return { blob: new Blob([withFooterSvg(await blob.text(), lines, t, measure)], { type: "image/svg+xml" }), text };
+  return { blob: new Blob([assertWellFormedSvg(withFooterSvg(await blob.text(), lines, t, measure))], { type: "image/svg+xml" }), text };
 }
 
 const fmtDims = (d: { width: number; height: number }, format: "png" | "svg", scale: number) =>

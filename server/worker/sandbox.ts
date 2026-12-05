@@ -57,6 +57,10 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
   mkdirSync(path.join(job.jobDir, "tmp"), { recursive: true });
   // On Linux the wrapper is gVisor/cgroups, e.g. SANDBOX_WRAPPER="runsc --network=none do".
   const wrapper = process.env.SANDBOX_WRAPPER?.split(" ").filter(Boolean) ?? [];
+  // A production worker never runs untrusted SQL or files without the OS boundary (D9, D11).
+  if (!wrapper.length && requiresWrapper()) {
+    return Promise.resolve({ ok: false, kind: "error", reason: "The analysis sandbox isn't configured on this server, so the query was not run." });
+  }
   const cmd = [...wrapper, process.execPath, `--max-old-space-size=${Math.max(256, Math.round(limits.memoryMb / 2))}`, childPath()];
   return new Promise((resolve) => {
     const child = spawn(cmd[0]!, cmd.slice(1), {
@@ -91,4 +95,10 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
     });
     child.stdin.end(JSON.stringify({ mode: job.mode ?? "query", database: job.database, load: job.load ?? [], extensionDir: job.extensionDir, attach: job.attach, prelude: job.prelude, sql: job.sql, untrusted: job.untrusted, limits }));
   });
+}
+
+/** Production (or an explicit flag) refuses to run the sandbox as a plain child process. */
+export function requiresWrapper(): boolean {
+  if (process.env.ARTHUR_ALLOW_UNWRAPPED_SANDBOX === "1") return false;
+  return process.env.NODE_ENV === "production" || process.env.ARTHUR_REQUIRE_SANDBOX_WRAPPER === "1";
 }

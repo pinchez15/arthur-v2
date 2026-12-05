@@ -56,7 +56,7 @@ export function footerLines(project: Project, w: Worksheet, q: ChartQuery, opts:
 }
 
 export function fileNameFor(w: Worksheet, ext: string) {
-  const base = (w.format.title || w.name).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 80) || "chart";
+  const base = (w.format.title?.trim() || w.name).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 80) || "chart";
   return `${base}.${ext}`;
 }
 
@@ -192,9 +192,26 @@ export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Meas
     })
     .join("")}</g>`;
   return svg
-    .replace(/(<svg[^>]*\bheight=")([\d.]+)(")/, `$1${nh}$3`)
+    // Function replacers only: the footer holds user text, and "$&" or "$1" in a string
+    // replacement would be read as a pattern and corrupt the SVG.
+    .replace(/(<svg[^>]*\bheight=")([\d.]+)(")/, (_s, a: string, _h, c: string) => `${a}${nh}${c}`)
     .replace(/viewBox="([\d.\-]+) ([\d.\-]+) ([\d.]+) ([\d.]+)"/, (_s, a, b, c) => `viewBox="${a} ${b} ${c} ${nh}"`)
-    .replace(/<\/svg>\s*$/, `<rect x="0" y="${h}" width="${w}" height="${nh - h}" fill="#ffffff"/>${foot}</svg>`);
+    .replace(/<\/svg>\s*$/, () => `<rect x="0" y="${h}" width="${w}" height="${nh - h}" fill="#ffffff"/>${foot}</svg>`);
+}
+
+/**
+ * Refuses an SVG that isn't one well-formed document, so a broken file is never offered as a
+ * successful export. Uses the browser's XML parser when there is one.
+ */
+export function assertWellFormedSvg(svg: string): string {
+  const closes = svg.match(/<\/svg>/g)?.length ?? 0;
+  const opens = svg.match(/<svg[\s>]/g)?.length ?? 0;
+  if (!opens || opens !== closes || !/<\/svg>\s*$/.test(svg)) throw new Error("Arthur made a malformed SVG, so it wasn't saved. Try PNG, or remove unusual characters from the source note.");
+  if (typeof DOMParser !== "undefined") {
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    if (doc.getElementsByTagName("parsererror").length) throw new Error("Arthur made a malformed SVG, so it wasn't saved. Try PNG, or remove unusual characters from the source note.");
+  }
+  return svg;
 }
 
 /** A table chart as SVG (tables are HTML on screen). */

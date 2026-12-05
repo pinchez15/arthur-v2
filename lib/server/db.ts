@@ -1,4 +1,4 @@
-// Server-only database access. All user requests run as role `authenticated` with the user's
+// Server-only database access. All user requests run as role `arthur_app` (D22) with the user's
 // claims set, so Postgres RLS applies to Arthur's own server code, not just to direct clients.
 import postgres from "postgres";
 
@@ -21,7 +21,7 @@ export async function asUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Pro
   if (!/^[A-Za-z0-9_\-|.:]{1,128}$/.test(userId)) throw new Error("Invalid user id");
   return db().begin(async (tx) => {
     await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true)`;
-    await tx`SET LOCAL ROLE authenticated`;
+    await tx`SET LOCAL ROLE arthur_app`;
     return fn(tx);
   }) as Promise<T>;
 }

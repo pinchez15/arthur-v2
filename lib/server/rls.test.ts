@@ -52,9 +52,21 @@ describe("row-level security", () => {
 
   it("no claims means no rows", async () => {
     const rows = await asService(async (tx) => {
-      await tx`SET LOCAL ROLE authenticated`;
+      await tx`SET LOCAL ROLE arthur_app`;
       return tx`SELECT id FROM public.projects`;
     });
     expect(rows.length).toBe(0);
+  });
+
+  it("the Data API role can't touch Arthur's tables, even with a valid user claim", async () => {
+    for (const table of ["projects", "sources", "uploads", "jobs", "accounts", "purges"]) {
+      await expect(
+        asService(async (tx) => {
+          await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: A, role: "authenticated" })}, true)`;
+          await tx`SET LOCAL ROLE authenticated`;
+          return tx.unsafe(`SELECT 1 FROM public.${table} LIMIT 1`);
+        }),
+      ).rejects.toThrow(/permission denied/);
+    }
   });
 });

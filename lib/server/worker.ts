@@ -2,7 +2,7 @@
 // per-job directory and runs parsing and SQL in a credential-free sandbox (server/worker/sandbox).
 // Ingest runs as the service role (it updates rows on the user's behalf after RLS-checked requests
 // queued it); queries run as the user.
-import { mkdirSync, mkdtempSync, existsSync, linkSync, copyFileSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, linkSync, copyFileSync, renameSync, rmSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -52,9 +52,13 @@ export async function runIngest(jobId?: string): Promise<boolean> {
   const dir = mkdtempSync(path.join(ensure(WORK()), "ingest-"));
   let uploaded: string | null = null;
   try {
+    // The job's payload is user-supplied: bind the upload to the job's owner, project and source,
+    // and the object to the owner's project prefix, before touching storage (D22).
     const [u] = await asService((tx) => tx<{ object_key: string; file_name: string; dataset_name: string; options: unknown; size: string }[]>`
-      SELECT object_key, file_name, dataset_name, options, size FROM public.uploads WHERE id = ${job.payload.uploadId}`);
+      SELECT object_key, file_name, dataset_name, options, size FROM public.uploads
+      WHERE id = ${job.payload.uploadId} AND owner = ${job.owner} AND project_id = ${job.project_id} AND source_id = ${job.payload.sourceId} AND status = 'completed'`);
     if (!u) throw new Error("The upload record is missing.");
+    assertOwnedKey(u.object_key, job.owner, job.project_id);
     const options = ImportOptions.parse(u.options);
     const original = path.join(dir, `original.${options.format}`);
     await storage().download(u.object_key, original);
@@ -97,7 +101,7 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     await asService(async (tx) => {
       // Fence: publish only while this worker still holds the lease and the source still exists.
       // A late attempt after a reclaim, or after the project was deleted, publishes nothing.
-      const [held] = await tx`SELECT 1 FROM public.jobs WHERE id = ${job.id} AND status = 'running' AND lease_owner = ${workerId} FOR UPDATE`;
+      const [held] = await tx`SELECT 1 FROM public.jobs WHERE id = ${job.id} AND status = 'running' AND lease_owner = ${workerId} AND lease_expires_at > now() FOR UPDATE`;
       if (!held) throw new LeaseLost();
       const [live] = await tx`SELECT 1 FROM public.sources WHERE id = ${source.id} FOR UPDATE`;
       if (!live) throw new LeaseLost();
@@ -149,15 +153,18 @@ export async function drainIngest(): Promise<number> {
 export async function runPurges(opts: { settleMs?: number; everyMs?: number } = {}): Promise<number> {
   const settle = opts.settleMs ?? LEASE_MS + 60_000;
   const every = opts.everyMs ?? 5 * 60_000;
-  const due = await asService((tx) => tx<{ id: string; prefix: string; settled: boolean }[]>`
+  const due = await asService((tx) => tx<{ id: string; prefix: string; settled: boolean; source_ids: string[]; multiparts: { key: string; id: string }[]; runs: number }[]>`
     UPDATE public.purges SET last_run_at = now(), runs = runs + 1
     WHERE id IN (
       SELECT id FROM public.purges
       WHERE done_at IS NULL AND (last_run_at IS NULL OR last_run_at <= now() - ${`${every} milliseconds`}::interval)
       ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED)
-    RETURNING id, prefix, created_at <= now() - ${`${settle} milliseconds`}::interval AS settled`);
+    RETURNING id, prefix, source_ids, multiparts, runs, created_at <= now() - ${`${settle} milliseconds`}::interval AS settled`);
   for (const p of due) {
     try {
+      // Open multipart sessions hold parts that a prefix delete doesn't reach.
+      if (p.runs === 1) for (const m of p.multiparts) await storage().abortMultipart(m.key, m.id).catch(() => {});
+      evictCache(p.source_ids);
       await storage().removePrefix(p.prefix);
       if (p.settled) await asService((tx) => tx`UPDATE public.purges SET done_at = now(), error = NULL WHERE id = ${p.id}`);
     } catch (e) {
@@ -167,9 +174,72 @@ export async function runPurges(opts: { settleMs?: number; everyMs?: number } = 
   return due.length;
 }
 
+/** Remove this worker's cached copies of the given sources. */
+function evictCache(sourceIds: string[]) {
+  if (!sourceIds.length || !existsSync(CACHE())) return;
+  for (const f of readdirSync(CACHE())) if (sourceIds.some((id) => f.startsWith(`${id}-`))) rmSync(path.join(CACHE(), f), { force: true });
+}
+
+/**
+ * Every worker's cache: drop copies whose source no longer exists (deleted on another worker's
+ * watch) or that nobody has read for `maxIdleMs`.
+ */
+export async function evictStaleCache(maxIdleMs = 7 * 86_400_000): Promise<number> {
+  if (!existsSync(CACHE())) return 0;
+  const files = readdirSync(CACHE()).filter((f) => f.endsWith(".duckdb"));
+  if (!files.length) return 0;
+  const ids = [...new Set(files.map((f) => f.slice(0, f.indexOf("-"))))];
+  const live = new Set((await asService((tx) => tx<{ id: string }[]>`SELECT id FROM public.sources WHERE id = ANY(${ids}) AND status = 'ready'`)).map((r) => r.id));
+  let n = 0;
+  for (const f of files) {
+    const file = path.join(CACHE(), f);
+    if (!live.has(f.slice(0, f.indexOf("-"))) || Date.now() - statSync(file).atimeMs > maxIdleMs) {
+      rmSync(file, { force: true });
+      n++;
+    }
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------- lifecycle
+
+/**
+ * Housekeeping the consent screen and the job model promise (D23):
+ * - jobs whose last allowed attempt crashed are marked failed, so nothing stays "running";
+ * - open uploads past their expiry are aborted and their quota released;
+ * - server projects not opened for their retention period are deleted (the delete trigger
+ *   queues the purge of their files).
+ */
+export async function runLifecycle(): Promise<{ reaped: number; expired: number; retired: number }> {
+  const reaped = await asService(async (tx) => {
+    const rows = await tx<{ id: string; payload: IngestPayload }[]>`
+      UPDATE public.jobs SET status = 'failed', error = 'Processing stopped responding three times. Try the upload again.', lease_owner = NULL, updated_at = now()
+      WHERE status = 'running' AND lease_expires_at < now() AND attempt >= 3 RETURNING id, payload`;
+    for (const r of rows) if (r.payload?.sourceId) await tx`UPDATE public.sources SET status = 'error', error = 'Processing stopped responding.', updated_at = now() WHERE id = ${r.payload.sourceId} AND status <> 'ready'`;
+    return rows.length;
+  });
+  const expired = await asService((tx) => tx<{ object_key: string; multipart_id: string | null; source_id: string; owner: string }[]>`
+    UPDATE public.uploads SET status = 'expired' WHERE status = 'open' AND expires_at < now() RETURNING object_key, multipart_id, source_id, owner`);
+  for (const u of expired) if (u.multipart_id) await storage().abortMultipart(u.object_key, u.multipart_id).catch(() => {});
+  if (expired.length)
+    await asService(async (tx) => {
+      await tx`DELETE FROM public.sources WHERE id = ANY(${expired.map((u) => u.source_id)}) AND status = 'uploading'`;
+      for (const owner of new Set(expired.map((u) => u.owner)))
+        await tx`UPDATE public.accounts SET bytes_reserved = (SELECT coalesce(sum(size), 0) FROM public.sources WHERE owner = ${owner} AND status <> 'deleted') WHERE owner = ${owner}`;
+    });
+  const retired = await asService((tx) => tx`DELETE FROM public.projects WHERE last_opened_at < now() - make_interval(days => retention_days) RETURNING id`);
+  return { reaped, expired: expired.length, retired: retired.length };
+}
+
 // ---------------------------------------------------------------- queries
 
 const ensure = (d: string) => (mkdirSync(d, { recursive: true }), d);
+
+/** A storage key the worker reads must sit under the owner's project prefix, whatever a row says. */
+export function assertOwnedKey(key: string, owner: string, projectId: string) {
+  const prefix = keys.project(owner, projectId);
+  if (!key.startsWith(prefix) || key.includes("..") || key.includes("//")) throw new ApiError(403, "A stored file reference doesn't belong to this project.");
+}
 
 /** Local copy of a derived source file, fetched once per revision. */
 async function cachedDerived(sourceId: string, derivedKey: string): Promise<string> {
@@ -199,6 +269,7 @@ export async function runProjectQuery(uid: string, projectId: string, sql: strin
     const attach: Record<string, string> = {};
     const prelude: string[] = [];
     for (const [i, s] of sources.entries()) {
+      assertOwnedKey(s.derived_key, uid, projectId);
       const local = await cachedDerived(s.id, s.derived_key);
       const inJob = path.join(dir, `s${i}.duckdb`);
       try {

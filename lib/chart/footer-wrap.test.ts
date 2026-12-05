@@ -30,3 +30,18 @@ describe("footer wrapping", () => {
     expect(Number(m![1])).toBeLessThanOrEqual(800 - 2 * pad(1.15));
   });
 });
+
+import { assertWellFormedSvg } from "./export";
+describe("SVG footer with replacement-pattern characters", () => {
+  it("keeps one well-formed document whatever the note contains", () => {
+    for (const note of ["Budget $& notes", "Costs $1 and $2", "$` before $' after", "$$ doubled", "<b>&amp;</b>"]) {
+      const svg = withFooterSvg('<svg width="800" height="400" viewBox="0 0 800 400"><rect/></svg>', [`Source: ${note}`], 1.15);
+      expect(svg.match(/<\/svg>/g)).toHaveLength(1);
+      expect(() => assertWellFormedSvg(svg)).not.toThrow();
+      expect(svg).toContain(note.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;"));
+    }
+  });
+  it("refuses a malformed SVG", () => {
+    expect(() => assertWellFormedSvg('<svg width="1"></svg></svg>')).toThrow(/malformed/);
+  });
+});

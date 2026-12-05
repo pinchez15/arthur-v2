@@ -10,6 +10,8 @@ export interface UploadPlan {
   partsTotal: number;
   destination: string;
   retentionDays: number;
+  /** Parts the store already holds (a resumed upload). */
+  partsDone?: number[];
 }
 
 export interface Consent {
@@ -35,7 +37,7 @@ export async function startUpload(projectId: string, file: File, consent: Consen
     await fetch(`/api/projects/${encodeURIComponent(projectId)}/uploads`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileName: file.name, size: file.size, consent, options, name }),
+      body: JSON.stringify({ fileName: file.name, size: file.size, consent, options, name, fileKey: await fileKey(file) }),
     }),
   );
 }
@@ -43,7 +45,8 @@ export async function startUpload(projectId: string, file: File, consent: Consen
 const key = (u: string) => `arthur:upload:${u}`;
 
 export async function sendParts(plan: UploadPlan, file: File, onProgress: (sent: number) => void, signal?: AbortSignal): Promise<void> {
-  const done = new Set<number>(JSON.parse(localStorage.getItem(key(plan.uploadId)) ?? "[]") as number[]);
+  // The server's list of stored parts is authoritative; local progress fills in between calls.
+  const done = new Set<number>([...(plan.partsDone ?? []), ...(JSON.parse(localStorage.getItem(key(plan.uploadId)) ?? "[]") as number[])]);
   let sent = [...done].reduce((a, n) => a + Math.min(plan.partSize, file.size - (n - 1) * plan.partSize), 0);
   onProgress(sent);
   const queue = Array.from({ length: plan.partsTotal }, (_, i) => i + 1).filter((n) => !done.has(n));
@@ -94,4 +97,18 @@ export async function waitForJob(jobId: string, onTick?: (s: JobStatus) => void,
     if (s.status === "done" || s.status === "failed" || s.status === "cancelled") return s;
     await new Promise((r) => setTimeout(r, delay));
   }
+}
+
+/** Identifies a file's content cheaply: SHA-256 of its first and last MiB, its size and mtime. */
+export async function fileKey(file: File): Promise<string> {
+  const MiB = 1024 * 1024;
+  const head = await file.slice(0, MiB).arrayBuffer();
+  const tail = await file.slice(Math.max(0, file.size - MiB)).arrayBuffer();
+  const meta = new TextEncoder().encode(`${file.size}:${file.lastModified}`);
+  const all = new Uint8Array(head.byteLength + tail.byteLength + meta.byteLength);
+  all.set(new Uint8Array(head), 0);
+  all.set(new Uint8Array(tail), head.byteLength);
+  all.set(meta, head.byteLength + tail.byteLength);
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", all));
+  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
 }

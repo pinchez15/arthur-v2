@@ -35,3 +35,47 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 **Evidence.**
 - The close-and-reopen check finds the table again, with a 536 KB file on OPFS.
 - `e2e/local-offline-privacy.spec.ts` passes.
+
+## D18. Durable purge and attempt-scoped derived files
+
+**Problem.** Deleting a server project removed its storage prefix exactly once. A crash after the row delete, or an ingest that uploaded after the sweep, left orphaned objects. Both ingest attempts also wrote the same derived key, so a fenced-out attempt couldn't clean up after itself.
+
+**Decision.**
+- An `AFTER DELETE` trigger on `projects` inserts a `purges` row in the same transaction. The prefix is computed in SQL; a test checks it equals `keys.project()`, including for odd owner ids.
+- The delete route still removes the prefix at once, so quota returns immediately.
+- The worker's `runPurges` re-sweeps each purge at most every 5 minutes. It marks the purge done once the purge is older than the ingest lease plus 1 minute: after that, no attempt that started before the delete can still write.
+- Derived files live under `<source>/<jobId>-a<attempt>/`. An attempt that loses its lease removes its own folder.
+
+**Evidence.** `lib/server/flow.test.ts`: "a delete queues a durable purge that also sweeps files written after it".
+
+## D19. Server queries run on the worker
+
+**Problem.** The query route ran the sandbox inside the web function, which has no OS isolation (stack-v2 round-2 blocker).
+
+**Decision.**
+- With `ARTHUR_WORKER_URL` set, the web tier authenticates the user and forwards `{uid, projectId, sql}` to the worker's `POST /query`, using the bearer `ARTHUR_WORKER_TOKEN`. The worker runs `runProjectQuery` as that user, so RLS and the sandbox still apply.
+- Unauthorised callers get a bare 404.
+- On Vercel without a worker URL, the route refuses (503) instead of running the sandbox in-process. Development and single-box installs still run it in-process.
+- Ingest wake-ups go to `ARTHUR_WORKER_URL/wake`.
+- The sandbox output cap is 4,000,000 bytes, below the hosted function's 4.5 MB response limit.
+
+**Evidence.** `flow.test.ts`: "runs the query on the worker process when ARTHUR_WORKER_URL is set". The test spawns the real worker and checks ownership, the file-read refusal and the token gate.
+
+## D20. Exact timestamp text in both engines
+
+**Problem.** Arrow JS hands out timestamps as milliseconds, so the browser dropped microseconds and nanoseconds. node-api printed TIMESTAMPTZ in the host's local offset.
+
+**Decision.**
+- The browser converter reads the raw int64 values for every timestamp unit and formats them the way DuckDB does: trailing fractional zeros trimmed; `+00` for TIMESTAMPTZ; proleptic Gregorian dates, including years before 1000 and BC.
+- Native connections run `SET TimeZone='UTC'`, and the node-api TIMESTAMPTZ display offset is set to 0.
+
+**Evidence.** `lib/engine/temporal.test.ts` compares against native DuckDB, digit for digit, for s/ms/µs/ns, TIMESTAMPTZ and DATE.
+
+## D21. Resumable uploads and scaled parts
+
+**Decision.**
+- The part size is the larger of the configured size and the size that fits the file in 9,000 parts (S3 allows 10,000).
+- The client sends a content key: SHA-256 of the first and last MiB, the size and the mtime. Starting an upload of the same file into the same project, after fresh consent, continues the open upload.
+- The server reports the parts storage already holds (`listParts`). The client skips them and says "Resuming: N of M parts were already uploaded". No second quota reservation is made.
+
+**Evidence.** `flow.test.ts`: "resumes a pending upload of the same file…" and "scales the part size…".
