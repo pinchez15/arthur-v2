@@ -2,33 +2,11 @@
 // Local projects live in IndexedDB (manifest) + OPFS (DuckDB data). Never uploaded. PRD §7.1.
 import { createStore, del, get, set } from "idb-keyval";
 import { MANIFEST_VERSION, Project } from "@/lib/model/schema";
-
-export interface ProjectSummary {
-  id: string;
-  name: string;
-  mode: "local" | "server";
-  updatedAt: number;
-  createdAt: number;
-  sources: number;
-  worksheets: number;
-  assignment: boolean;
-}
+import { summarize, type ProjectSummary } from "@/lib/model/summary";
+export { summarize, type ProjectSummary };
 
 const store = () => createStore("arthur", "projects");
 const INDEX = "index";
-
-export function summarize(p: Project): ProjectSummary {
-  return {
-    id: p.id,
-    name: p.name,
-    mode: p.mode,
-    updatedAt: p.updatedAt,
-    createdAt: p.createdAt,
-    sources: p.sources.length,
-    worksheets: p.worksheets.length,
-    assignment: p.assignment.enabled,
-  };
-}
 
 export async function listLocal(): Promise<ProjectSummary[]> {
   const idx = ((await get(INDEX, store())) as ProjectSummary[] | undefined) ?? [];

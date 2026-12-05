@@ -90,3 +90,41 @@ describe("sandboxed query execution", () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe("sandboxed ingest", () => {
+  const ext = path.resolve(".data/duckdb-ext");
+  it("parses a file inside the job dir into a new database", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "arthur-ingest-"));
+    try {
+      writeFileSync(path.join(dir, "original.csv"), "name,score\nAda,91\nGrace,88\n");
+      const { importSql } = await import("@/lib/engine/ingest");
+      const r = await runSandboxed({
+        jobDir: dir, mode: "ingest", database: path.join(dir, "source.duckdb"), extensionDir: ext, attach: {}, prelude: [], untrusted: false,
+        sql: importSql("src_x", path.join(dir, "original.csv"), { format: "csv", header: true, nullValues: [], types: {} }),
+      });
+      expect(r.ok ? "ok" : r.reason).toBe("ok");
+      if (r.ok) {
+        expect(r.rowCount).toBe(2);
+        expect(r.columns.map((c) => c.name)).toEqual(["name", "score"]);
+      }
+      const back = await runSandboxed({ jobDir: dir, attach: { s0: path.join(dir, "source.duckdb") }, prelude: ['CREATE VIEW src_x AS SELECT * FROM s0.src_x'], sql: "SELECT max(score) FROM src_x", untrusted: true });
+      expect(back.ok && back.rows[0]![0]).toBe(91);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to read a file outside the job dir", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "arthur-ingest-"));
+    try {
+      const { importSql } = await import("@/lib/engine/ingest");
+      const r = await runSandboxed({
+        jobDir: dir, mode: "ingest", database: path.join(dir, "source.duckdb"), attach: {}, prelude: [], untrusted: false,
+        sql: importSql("src_x", path.join(outside, "sentinel.csv"), { format: "csv", header: true, nullValues: [], types: {} }),
+      });
+      expect(r.ok).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

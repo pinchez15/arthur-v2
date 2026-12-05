@@ -24,11 +24,18 @@ export const DEFAULT_LIMITS: SandboxLimits = {
 };
 
 export type SandboxResult =
-  | ({ ok: true; truncated: boolean; diagnostics: { envKeys: number } } & QueryResult)
+  | ({ ok: true; truncated: boolean; diagnostics: { envKeys: number }; rowCount?: number } & QueryResult)
   | { ok: false; kind: "refused" | "error" | "timeout" | "too_large" | "crashed"; reason: string };
 
 export interface SandboxJob {
   jobDir: string;
+  /** query (default): read-only, in-memory, returns rows. ingest: parse a file in the job dir into `database`. */
+  mode?: "query" | "ingest";
+  /** ingest: DuckDB file inside the job dir to create. */
+  database?: string;
+  /** Extensions to load before lockdown (e.g. excel for XLSX), from `extensionDir`. */
+  load?: string[];
+  extensionDir?: string;
   attach: Record<string, string>;
   prelude: string[];
   sql: string;
@@ -36,18 +43,20 @@ export interface SandboxJob {
   limits?: Partial<SandboxLimits>;
 }
 
-const CHILD = path.resolve(import.meta.dirname, "sandbox-child.ts");
+// Resolved at call time: bundled server code has no import.meta.dirname. The child runs from source
+// with Node's type stripping, so the worker host needs the repository (not just the Next bundle).
+const childPath = () => process.env.ARTHUR_SANDBOX_CHILD ?? path.resolve(process.cwd(), "server/worker/sandbox-child.ts");
 
 export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
   const limits = { ...DEFAULT_LIMITS, ...job.limits };
-  for (const f of Object.values(job.attach)) {
+  for (const f of [...Object.values(job.attach), ...(job.database ? [job.database] : [])]) {
     const rel = path.relative(job.jobDir, f);
     if (rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Attached files must live inside the job directory");
   }
   mkdirSync(path.join(job.jobDir, "tmp"), { recursive: true });
   // On Linux the wrapper is gVisor/cgroups, e.g. SANDBOX_WRAPPER="runsc --network=none do".
   const wrapper = process.env.SANDBOX_WRAPPER?.split(" ").filter(Boolean) ?? [];
-  const cmd = [...wrapper, process.execPath, `--max-old-space-size=${Math.max(256, Math.round(limits.memoryMb / 2))}`, CHILD];
+  const cmd = [...wrapper, process.execPath, `--max-old-space-size=${Math.max(256, Math.round(limits.memoryMb / 2))}`, childPath()];
   return new Promise((resolve) => {
     const child = spawn(cmd[0]!, cmd.slice(1), {
       cwd: job.jobDir,
@@ -79,6 +88,6 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
         done({ ok: false, kind: "crashed", reason: `The query engine stopped unexpectedly (exit ${code}). It may have run out of memory.` });
       }
     });
-    child.stdin.end(JSON.stringify({ attach: job.attach, prelude: job.prelude, sql: job.sql, untrusted: job.untrusted, limits }));
+    child.stdin.end(JSON.stringify({ mode: job.mode ?? "query", database: job.database, load: job.load ?? [], extensionDir: job.extensionDir, attach: job.attach, prelude: job.prelude, sql: job.sql, untrusted: job.untrusted, limits }));
   });
 }

@@ -1,0 +1,202 @@
+// Server-mode operations, one function per API action. Every user-facing function takes the
+// caller's id and runs through asUser, so Postgres RLS scopes every row it touches (PRD §7.1).
+// Route handlers stay thin: auth, parse, call, map errors.
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { ImportOptions, Project, type Source } from "@/lib/model/schema";
+import { summarize, type ProjectSummary } from "@/lib/model/summary";
+import { asUser } from "./db";
+import { destinationLabel, limits } from "./config";
+import { keys, storage } from "./storage";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const id = (prefix: string) => `${prefix}_${randomBytes(9).toString("base64url").replace(/[-_]/g, "x")}`;
+
+// ---------------------------------------------------------------- projects
+
+export async function listProjects(uid: string): Promise<ProjectSummary[]> {
+  const rows = await asUser(uid, (tx) => tx<{ manifest: Project }[]>`SELECT manifest FROM public.projects WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 500`);
+  return rows.map((r) => summarize(r.manifest));
+}
+
+export async function createProject(uid: string, manifest: unknown): Promise<{ id: string }> {
+  const p = Project.parse(manifest);
+  if (p.mode !== "server") throw new ApiError(400, "Only server projects are stored here.");
+  if (p.sources.length) throw new ApiError(400, "A new server project starts empty; upload files after creating it.");
+  await asUser(uid, (tx) => tx`INSERT INTO public.projects (id, name, manifest, retention_days) VALUES (${p.id}, ${p.name}, ${tx.json(p as never)}, ${limits().retentionDays})`).catch((e: { code?: string }) => {
+    if (e.code === "23505") throw new ApiError(409, "A project with this id already exists.");
+    throw e;
+  });
+  return { id: p.id };
+}
+
+export async function getProject(uid: string, projectId: string): Promise<{ project: Project; version: number }> {
+  const [row] = await asUser(uid, (tx) => tx<{ manifest: Project; version: number }[]>`
+    UPDATE public.projects SET last_opened_at = now() WHERE id = ${projectId} AND deleted_at IS NULL RETURNING manifest, version`);
+  if (!row) throw new ApiError(404, "Project not found.");
+  return { project: Project.parse(row.manifest), version: row.version };
+}
+
+/** Optimistic concurrency: the save applies only if nobody saved since `version`. */
+export async function saveProject(uid: string, projectId: string, manifest: unknown, version: number): Promise<{ version: number }> {
+  const p = Project.parse(manifest);
+  if (p.id !== projectId || p.mode !== "server") throw new ApiError(400, "Manifest does not match this project.");
+  return asUser(uid, async (tx) => {
+    const [cur] = await tx<{ manifest: Project; version: number }[]>`SELECT manifest, version FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL FOR UPDATE`;
+    if (!cur) throw new ApiError(404, "Project not found.");
+    if (cur.version !== version) throw new ApiError(409, "This project changed somewhere else. Reload to get the latest version.");
+    // Sources are owned by the server (uploads and ingest jobs). Keep the stored list authoritative.
+    const merged = { ...p, sources: mergeSources(cur.manifest.sources ?? [], p.sources) };
+    const [row] = await tx<{ version: number }[]>`
+      UPDATE public.projects SET manifest = ${tx.json(merged as never)}, name = ${p.name}, version = version + 1, updated_at = now()
+      WHERE id = ${projectId} RETURNING version`;
+    return { version: row!.version };
+  });
+}
+
+/** Client may rename a source; everything else about it comes from the server copy. */
+function mergeSources(server: Source[], client: Source[]): Source[] {
+  const names = new Map(client.map((s) => [s.id, s.name]));
+  return server.map((s) => ({ ...s, name: names.get(s.id) ?? s.name }));
+}
+
+export async function deleteProject(uid: string, projectId: string): Promise<void> {
+  const [row] = await asUser(uid, (tx) => tx<{ owner: string }[]>`DELETE FROM public.projects WHERE id = ${projectId} RETURNING owner`);
+  if (!row) throw new ApiError(404, "Project not found.");
+  // Rows are gone; remove the stored files and give the space back.
+  await storage().removePrefix(keys.project(row.owner, projectId));
+  await asUser(uid, (tx) => tx`UPDATE public.accounts SET bytes_reserved = (SELECT coalesce(sum(size), 0) FROM public.sources WHERE status <> 'deleted')`);
+}
+
+// ---------------------------------------------------------------- uploads
+
+export async function planUpload(uid: string, projectId: string, size: number) {
+  const L = limits();
+  return asUser(uid, async (tx) => {
+    const [p] = await tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`;
+    if (!p) throw new ApiError(404, "Project not found.");
+    const [a] = await tx<{ bytes_reserved: string }[]>`SELECT bytes_reserved FROM public.accounts`;
+    const used = Number(a?.bytes_reserved ?? 0);
+    const quotaLeft = Math.max(0, L.quotaBytes - used);
+    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, fits: size <= L.maxFileBytes && size <= quotaLeft };
+  });
+}
+
+const StartBody = z.object({
+  fileName: z.string().min(1).max(255),
+  size: z.number().int().positive(),
+  name: z.string().min(1).max(120),
+  options: ImportOptions,
+  consent: z.object({ destination: z.string(), size: z.number(), retentionDays: z.number(), fileName: z.string(), acceptedAt: z.number() }),
+});
+
+export async function startUpload(uid: string, projectId: string, body: unknown) {
+  const b = StartBody.parse(body);
+  const L = limits();
+  // Consent must describe exactly this transfer, and be fresh (PRD §7.2: no silent uploads).
+  if (b.consent.size !== b.size || b.consent.fileName !== b.fileName || b.consent.destination !== destinationLabel() || b.consent.retentionDays !== L.retentionDays)
+    throw new ApiError(400, "The confirmation doesn't match this upload. Review the details and confirm again.");
+  if (Math.abs(Date.now() - b.consent.acceptedAt) > 15 * 60_000) throw new ApiError(400, "The confirmation expired. Review the details and confirm again.");
+  if (b.size > L.maxFileBytes) throw new ApiError(413, `Files up to ${fmtBytes(L.maxFileBytes)} can be processed on the server.`);
+  const partsTotal = Math.ceil(b.size / L.partSize);
+  if (partsTotal > 10_000) throw new ApiError(413, "This file has too many parts for one upload.");
+
+  const sourceId = id("src");
+  const uploadId = id("upl");
+  const owner = uid;
+  const objectKey = keys.original(owner, projectId, sourceId, 1);
+  await asUser(uid, async (tx) => {
+    const [p] = await tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`;
+    if (!p) throw new ApiError(404, "Project not found.");
+    // Reserve quota atomically before any bytes move.
+    await tx`INSERT INTO public.accounts (owner) VALUES (${uid}) ON CONFLICT (owner) DO NOTHING`;
+    const [r] = await tx`UPDATE public.accounts SET bytes_reserved = bytes_reserved + ${b.size} WHERE bytes_reserved + ${b.size} <= ${L.quotaBytes} RETURNING bytes_reserved`;
+    if (!r) throw new ApiError(413, `This upload would go over your ${fmtBytes(L.quotaBytes)} storage limit. Delete a server project to make room.`);
+    await tx`INSERT INTO public.sources (id, project_id, file_name, size, object_key, status) VALUES (${sourceId}, ${projectId}, ${b.fileName}, ${b.size}, ${objectKey}, 'uploading')`;
+    await tx`INSERT INTO public.uploads (id, project_id, source_id, object_key, size, part_size, parts_total, consent, file_name, dataset_name, options)
+      VALUES (${uploadId}, ${projectId}, ${sourceId}, ${objectKey}, ${b.size}, ${L.partSize}, ${partsTotal}, ${tx.json(b.consent)}, ${b.fileName}, ${b.name}, ${tx.json(b.options as never)})`;
+  });
+  try {
+    const multipartId = await storage().createMultipart(objectKey);
+    await asUser(uid, (tx) => tx`UPDATE public.uploads SET multipart_id = ${multipartId} WHERE id = ${uploadId}`);
+  } catch (e) {
+    await abortUpload(uid, uploadId);
+    throw e;
+  }
+  return { uploadId, sourceId, partSize: L.partSize, partsTotal, destination: destinationLabel(), retentionDays: L.retentionDays };
+}
+
+interface UploadRow {
+  id: string;
+  project_id: string;
+  source_id: string;
+  multipart_id: string | null;
+  object_key: string;
+  size: string;
+  parts_total: number;
+  status: string;
+  expires_at: Date;
+}
+
+async function openUpload(uid: string, uploadId: string): Promise<UploadRow> {
+  const [u] = await asUser(uid, (tx) => tx<UploadRow[]>`SELECT * FROM public.uploads WHERE id = ${uploadId}`);
+  if (!u) throw new ApiError(404, "Upload not found.");
+  if (u.status !== "open") throw new ApiError(409, `This upload is already ${u.status}.`);
+  if (u.expires_at.getTime() < Date.now()) throw new ApiError(410, "This upload expired. Start it again.");
+  if (!u.multipart_id) throw new ApiError(409, "This upload isn't ready yet.");
+  return u;
+}
+
+export async function grantPart(uid: string, uploadId: string, part: number, origin: string) {
+  const u = await openUpload(uid, uploadId);
+  if (!Number.isInteger(part) || part < 1 || part > u.parts_total) throw new ApiError(400, "Invalid part number.");
+  return storage().grantPart(u.object_key, u.multipart_id!, part, origin);
+}
+
+export async function completeUpload(uid: string, uploadId: string): Promise<{ jobId: string }> {
+  const u = await openUpload(uid, uploadId);
+  const parts = await storage().listParts(u.object_key, u.multipart_id!);
+  const total = parts.reduce((a, p) => a + p.size, 0);
+  if (parts.length !== u.parts_total || total !== Number(u.size)) throw new ApiError(409, `Only ${parts.length} of ${u.parts_total} parts arrived. Resume the upload.`);
+  await storage().completeMultipart(u.object_key, u.multipart_id!, parts);
+  const jobId = id("job");
+  await asUser(uid, async (tx) => {
+    await tx`UPDATE public.uploads SET status = 'completed' WHERE id = ${uploadId}`;
+    await tx`UPDATE public.sources SET status = 'ingesting', updated_at = now() WHERE id = ${u.source_id}`;
+    await tx`INSERT INTO public.jobs (id, project_id, kind, payload) VALUES (${jobId}, ${u.project_id}, 'ingest', ${tx.json({ uploadId, sourceId: u.source_id })})`;
+  });
+  return { jobId };
+}
+
+export async function abortUpload(uid: string, uploadId: string): Promise<void> {
+  const [u] = await asUser(uid, (tx) => tx<UploadRow[]>`SELECT * FROM public.uploads WHERE id = ${uploadId}`);
+  if (!u) return;
+  if (u.multipart_id) await storage().abortMultipart(u.object_key, u.multipart_id);
+  await asUser(uid, async (tx) => {
+    if (u.status === "open") await tx`UPDATE public.accounts SET bytes_reserved = greatest(0, bytes_reserved - ${Number(u.size)})`;
+    await tx`DELETE FROM public.sources WHERE id = ${u.source_id} AND status = 'uploading'`;
+  });
+}
+
+// ---------------------------------------------------------------- jobs
+
+export async function getJob(uid: string, jobId: string) {
+  const [j] = await asUser(uid, (tx) => tx<{ status: string; error: string | null; result: unknown }[]>`SELECT status, error, result FROM public.jobs WHERE id = ${jobId}`);
+  if (!j) throw new ApiError(404, "Job not found.");
+  return { status: j.status, ...(j.error ? { error: j.error } : {}), ...(j.result ? { result: j.result } : {}) };
+}
+
+export function fmtBytes(n: number): string {
+  const u = ["bytes", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) (n /= 1024), i++;
+  return `${i ? n.toFixed(n < 10 ? 1 : 0) : n} ${u[i]}`;
+}

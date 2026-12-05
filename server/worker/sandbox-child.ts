@@ -7,6 +7,10 @@ import { normalizeValue } from "../../lib/engine/result.ts";
 import { toColumnType } from "../../lib/query/types.ts";
 
 interface Job {
+  mode: "query" | "ingest";
+  database?: string;
+  load: string[];
+  extensionDir?: string;
   /** Read-only DuckDB files to attach, as alias -> absolute path inside the job dir. */
   attach: Record<string, string>;
   /** Trusted SQL compiled by Arthur (views over attached tables). Runs before lockdown. */
@@ -23,7 +27,11 @@ async function main() {
   const job = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Job;
   const out = (o: unknown) => process.stdout.write(JSON.stringify(o));
 
-  const db = await DuckDBInstance.create(":memory:", {
+  const ingest = job.mode === "ingest";
+  // The database always lives directly in the job directory, whatever path the caller spelled.
+  const dbFile = ingest ? `${process.cwd()}/${(job.database ?? "").split("/").pop()}` : ":memory:";
+  if (ingest && !/^[\w.-]+\.duckdb$/.test(dbFile.split("/").pop()!)) return out({ ok: false, kind: "error", reason: "bad database name" });
+  const db = await DuckDBInstance.create(dbFile, {
     memory_limit: `${job.limits.memoryMb}MB`,
     threads: String(job.limits.threads),
     max_temp_directory_size: `${job.limits.tempMb}MB`,
@@ -31,15 +39,42 @@ async function main() {
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "false",
     allow_community_extensions: "false",
+    ...(job.extensionDir ? { extension_directory: job.extensionDir } : {}),
   });
   const conn = await db.connect();
+  for (const e of job.load) {
+    if (!/^[a-z_]{1,20}$/.test(e)) throw new Error("bad extension");
+    await conn.run(`LOAD ${e}`);
+  }
   for (const [alias, file] of Object.entries(job.attach)) {
     if (!/^[a-z][a-z0-9_]{0,40}$/.test(alias)) throw new Error("bad alias");
     await conn.run(`ATTACH '${file.replaceAll("'", "''")}' AS ${alias} (READ_ONLY)`);
   }
   for (const s of job.prelude) await conn.run(s);
+  // Ingest may read files in the job directory only; queries may read nothing outside attached DBs.
+  if (ingest) await conn.run(`SET allowed_directories = ['${process.cwd().replaceAll("'", "''")}/']`);
   await conn.run("SET enable_external_access = false");
   await conn.run("SET lock_configuration = true");
+
+  if (ingest) {
+    // Trusted import SQL compiled by Arthur; the file it parses is the untrusted part.
+    await conn.run(job.sql);
+    const table = /TABLE "((?:[^"]|"")+)"/.exec(job.sql)?.[1]?.replaceAll('""', '"');
+    if (!table) return out({ ok: false, kind: "error", reason: "no table in import" });
+    const q = `"${table.replaceAll('"', '""')}"`;
+    const cols = await conn.runAndReadAll(`SELECT * EXCLUDE (__rid) FROM ${q} LIMIT 0`);
+    const n = await conn.runAndReadAll(`SELECT count(*) FROM ${q}`);
+    await conn.run("CHECKPOINT");
+    const types = cols.columnTypes().map((t) => t.toString());
+    return out({
+      ok: true,
+      columns: cols.columnNames().map((name, i) => ({ name, type: toColumnType(types[i]!), rawType: types[i] })),
+      rows: [],
+      rowCount: Number(n.getRows()[0]![0]),
+      truncated: false,
+      diagnostics: { envKeys: Object.keys(process.env).filter((k) => !k.startsWith("__")).length },
+    });
+  }
 
   if (job.untrusted) {
     const pre = precheck(job.sql);
