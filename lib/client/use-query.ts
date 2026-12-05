@@ -78,6 +78,21 @@ export function friendlyError(e: unknown): string {
     .replace(/^Error: /, "");
 }
 
+/**
+ * The result the screen shows for this SQL, or a fresh run stored under the same key. Export uses
+ * this so the image is drawn from the very result snapshot the sheet displayed, not a rerun.
+ */
+export async function snapshotQuery(sql: string): Promise<QueryResult> {
+  const { engine, dataVersion } = useWorkspace.getState();
+  const key = `${dataVersion}:t:${sql}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const r = await engine!.query(sql);
+  if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value!);
+  cache.set(key, r);
+  return r;
+}
+
 export function clearQueryCache() {
   cache.clear();
 }

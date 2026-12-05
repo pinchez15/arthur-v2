@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/lib/store/workspace";
+import { snapshotQuery } from "@/lib/client/use-query";
 import { compileChart, MAX_MARKS, methodLine } from "@/lib/query/chart";
 import { compileDataset } from "@/lib/query/pipeline";
 import { rowsToObjects } from "@/lib/engine/result";
@@ -47,8 +48,8 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   const ds = project.datasets.find((d) => d.id === w.datasetId)!;
   const compiled = await compileDataset(project, w.datasetId, { describe: engine.describe });
   const q = compileChart({ worksheet: w, datasetSql: compiled.sql, columns: compiled.columns, calcFields: ds.calcFields });
-  // Same mark cap as the sheet, so the export draws exactly what the student saw.
-  const values = rowsToObjects(await engine.query(q.sql)).slice(0, MAX_MARKS);
+  // The snapshot the sheet displayed (same SQL, same data version), so the export draws exactly what the student saw.
+  const values = rowsToObjects(await snapshotQuery(q.sql)).slice(0, MAX_MARKS);
   const { width, height } = SIZES[opts.size];
   const t = textScale(width);
   const measure = await canvasMeasure();
