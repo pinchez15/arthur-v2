@@ -16,13 +16,16 @@ import { limits } from "./config";
 import { keys, storage } from "./storage";
 import { ApiError } from "./service";
 
-const WORK = () => path.resolve(process.env.ARTHUR_WORK_DIR ?? path.join(os.tmpdir(), "arthur-work"));
-const CACHE = () => path.resolve(process.env.ARTHUR_CACHE_DIR ?? ".data/cache");
-const EXT_DIR = () => path.resolve(process.env.ARTHUR_DUCKDB_EXT ?? ".data/duckdb-ext");
+const WORK = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_WORK_DIR ?? path.join(os.tmpdir(), "arthur-work"));
+const CACHE = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_CACHE_DIR ?? ".data/cache");
+const EXT_DIR = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_DUCKDB_EXT ?? ".data/duckdb-ext");
 const LEASE_MS = 10 * 60_000;
 const workerId = `w_${process.pid}_${randomBytes(3).toString("hex")}`;
 
 // ---------------------------------------------------------------- ingest
+
+/** This attempt no longer holds the job's lease (or its source was deleted); it must not publish. */
+class LeaseLost extends Error {}
 
 interface IngestPayload {
   uploadId: string;
@@ -90,6 +93,12 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     };
     const dataset: Dataset = { id: `ds_${source.id.replace(/^src_/, "")}`, name: source.name, base: { kind: "source", sourceId: source.id }, steps: [], cursor: 0, calcFields: [] };
     await asService(async (tx) => {
+      // Fence: publish only while this worker still holds the lease and the source still exists.
+      // A late attempt after a reclaim, or after the project was deleted, publishes nothing.
+      const [held] = await tx`SELECT 1 FROM public.jobs WHERE id = ${job.id} AND status = 'running' AND lease_owner = ${workerId} FOR UPDATE`;
+      if (!held) throw new LeaseLost();
+      const [live] = await tx`SELECT 1 FROM public.sources WHERE id = ${source.id} FOR UPDATE`;
+      if (!live) throw new LeaseLost();
       await tx`UPDATE public.sources SET status = 'ready', derived_key = ${derived}, table_name = ${table}, updated_at = now() WHERE id = ${source.id}`;
       const [p] = await tx<{ manifest: Project }[]>`SELECT manifest FROM public.projects WHERE id = ${job.project_id} FOR UPDATE`;
       if (p) {
@@ -103,10 +112,16 @@ export async function runIngest(jobId?: string): Promise<boolean> {
       await tx`UPDATE public.jobs SET status = 'done', result = ${tx.json({ columns: source.columns, rowCount: source.rowCount } as never)}, lease_owner = NULL, updated_at = now() WHERE id = ${job.id}`;
     });
   } catch (e) {
+    if (e instanceof LeaseLost) {
+      // Another attempt owns the job now (or the project is gone): leave its state alone. Both
+      // attempts write the same derived key, so the file is not ours to remove.
+      return true;
+    }
     const msg = e instanceof Error ? e.message : String(e);
     await asService(async (tx) => {
-      await tx`UPDATE public.jobs SET status = 'failed', error = ${msg.slice(0, 500)}, lease_owner = NULL, updated_at = now() WHERE id = ${job.id}`;
-      await tx`UPDATE public.sources SET status = 'error', error = ${msg.slice(0, 500)}, updated_at = now() WHERE id = ${job.payload.sourceId}`;
+      // Only the lease holder records the failure.
+      const r = await tx`UPDATE public.jobs SET status = 'failed', error = ${msg.slice(0, 500)}, lease_owner = NULL, updated_at = now() WHERE id = ${job.id} AND lease_owner = ${workerId} RETURNING id`;
+      if (r.length) await tx`UPDATE public.sources SET status = 'error', error = ${msg.slice(0, 500)}, updated_at = now() WHERE id = ${job.payload.sourceId}`;
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

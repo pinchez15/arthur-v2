@@ -125,7 +125,7 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
   const apply = () => {
     if (!draft || !preview.data) return;
     // The new row in the step history (with Undo beside it) is the confirmation; no toast to linger.
-    applyStep(datasetId, draft, { before: preview.data.before, after: preview.data.after });
+    applyStep(datasetId, draft, { before: preview.data.before, after: preview.data.after, changed: preview.data.changed });
     setOp(null);
     setDraft(null);
   };
@@ -193,10 +193,35 @@ export function PrepareTab({ datasetId }: { datasetId: string }) {
                       )}
                     </p>
                     <p className={cn("break-words text-body-sm", applied ? "text-ink" : "text-body line-through decoration-hairline-strong")}>{describeStep(s)}</p>
-                    {audit && audit.rowsBefore != null && audit.rowsAfter != null && audit.rowsBefore !== audit.rowsAfter && (
+                    {audit && ((audit.rowsBefore != null && audit.rowsAfter != null && audit.rowsBefore !== audit.rowsAfter) || audit.valuesChanged) ? (
                       <p className="tabular font-mono text-caption text-body">
-                        {formatCount(audit.rowsBefore)} → {formatCount(audit.rowsAfter)} rows
+                        {[
+                          audit.rowsBefore != null && audit.rowsAfter != null && audit.rowsBefore !== audit.rowsAfter ? `${formatCount(audit.rowsBefore)} → ${formatCount(audit.rowsAfter)} rows` : null,
+                          audit.valuesChanged ? `${formatCount(audit.valuesChanged)} value${audit.valuesChanged === 1 ? "" : "s"} changed` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
+                    ) : null}
+                    {s.op === "cluster_merge" && (
+                      <details className="mt-1 text-caption">
+                        <summary className="-mx-1 inline-flex min-h-6 cursor-pointer items-center rounded-xs px-1 text-body hover:bg-canvas-soft-2 hover:text-ink">What it merged</summary>
+                        <ul className="mt-1 grid gap-1">
+                          {s.clusters.map((c, k) => (
+                            <li key={k} className="flex flex-wrap items-center gap-1 font-mono">
+                              {c.values.map((v) => (
+                                <span key={v} className="rounded-xs bg-canvas-soft px-1 shadow-hairline">
+                                  <ValueText value={v} />
+                                </span>
+                              ))}
+                              <ArrowRight className="size-3 text-body" aria-label="become" />
+                              <span className="rounded-xs bg-canvas px-1 text-ink shadow-hairline">
+                                <ValueText value={c.to} />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
                     )}
                     {!applied && <p className="text-caption text-body">Not applied. Use Redo to bring it back.</p>}
                   </div>
@@ -310,7 +335,14 @@ function PreviewPanel({ draft, preview, onApply }: { draft: Draft | null; previe
           </div>
           {p.sample.length > 0 && (
             <div className="hairline-over overflow-hidden rounded-md bg-canvas shadow-2">
-              <table className="w-full text-body-sm">
+              {/* Fixed layout: long values wrap inside their column, so the Rows counts never leave the card. */}
+              <table className="w-full table-fixed text-body-sm">
+                <colgroup>
+                  <col />
+                  <col className="w-6" />
+                  <col />
+                  <col className="w-16" />
+                </colgroup>
                 <caption className="border-b border-hairline px-3 py-2 text-left text-caption text-body">
                   {p.mappings > p.sample.length ? `The ${p.sample.length} most common of ${formatCount(p.mappings)} changes` : `All ${p.sample.length} change${p.sample.length === 1 ? "" : "s"}`}, with the rows each one affects
                 </caption>
@@ -325,11 +357,11 @@ function PreviewPanel({ draft, preview, onApply }: { draft: Draft | null; previe
                 <tbody>
                   {p.sample.map((s, i) => (
                     <tr key={i} className="border-b border-hairline last:border-0">
-                      <td className="px-3 py-1.5 font-mono text-caption">{s.before === null ? <span className="text-body">blank</span> : <ValueText value={String(s.before)} />}</td>
+                      <td className="break-words px-3 py-1.5 align-top font-mono text-caption">{s.before === null ? <span className="text-body">blank</span> : <ValueText value={String(s.before)} />}</td>
                       <td className="text-body">
                         <ArrowRight className="size-3" />
                       </td>
-                      <td className="px-3 py-1.5 font-mono text-caption">{s.after === null ? <span className="text-body">blank</span> : <ValueText value={String(s.after)} />}</td>
+                      <td className="break-words px-3 py-1.5 align-top font-mono text-caption">{s.after === null ? <span className="text-body">blank</span> : <ValueText value={String(s.after)} />}</td>
                       <td className="tabular px-3 py-1.5 text-right font-mono text-caption text-body">{formatCount(s.n)}</td>
                     </tr>
                   ))}

@@ -17,7 +17,7 @@ export function ChartNumbersDialog({ labels, values, onClose }: { labels: ChartL
           <DialogTitle>The numbers behind this chart</DialogTitle>
           <DialogDescription>{methodLine(labels, values) ?? labels.title}. One row per {outliers.length ? "box" : "mark"}{outliers.length ? "; outlier points are listed after the table" : ""}.</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[60vh] overflow-auto rounded-sm shadow-hairline">
+        <div className="max-h-[60vh] overflow-auto rounded-sm shadow-hairline outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-link)]" tabIndex={0} role="region" aria-label="Values table, scrollable">
           <table className="w-full border-collapse text-body-sm">
             <caption className="sr-only">{labels.title}</caption>
             <thead className="sticky top-0 bg-canvas-soft">
@@ -51,7 +51,7 @@ export function ChartNumbersDialog({ labels, values, onClose }: { labels: ChartL
         {outliers.length > 0 && (
           <div className="text-body-sm">
             <h3 className="font-medium">Outlier points ({outliers.length.toLocaleString()} drawn)</h3>
-            <ul className="mt-1 grid max-h-40 gap-0.5 overflow-auto">
+            <ul className="mt-1 grid max-h-40 gap-0.5 overflow-auto rounded-xs outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-link)]" tabIndex={0} aria-label="Outlier points, scrollable">
               {Object.entries(Object.groupBy(outliers, (o) => fmt(o.x))).map(([g, os]) => (
                 <li key={g}>
                   <span className="text-body">{g}:</span> <span className="tabular font-mono text-caption">{os!.map((o) => fmt(o.y)).join(", ")}</span>

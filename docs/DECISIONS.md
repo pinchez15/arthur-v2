@@ -15,3 +15,23 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 | D9 | 2026-12-04 | Architecture adopts the Codex rival's core (stack-v2 round 1): Vercel (web + control API), Clerk, Supabase Postgres (RLS) + Storage (presigned S3 multipart, server-issued part grants), Inngest Connect for dispatch and wake-up, a native-DuckDB worker on Linux (EC2) where a trusted coordinator stages inputs and runs parsing + SQL in a fresh networkless gVisor sandbox with cgroup limits | My candidate-1 scored 48 and was blocked on isolation, wake-up and ownership; the rival's design covers all three | §7.1, §7.2, §9 |
 | D10 | 2026-12-04 | Both engines are pinned to DuckDB core v1.5.4 (08e34c447b): `@duckdb/duckdb-wasm` 1.33.1-dev57.0 and `@duckdb/node-api` 1.5.4-r.1. A version probe test fails CI if they drift | Parity of local and server results | §7.5, §11 |
 | D11 | 2026-12-04 | On macOS dev the sandbox is a credential-free child process (empty env, job-dir cwd, DuckDB `allowed_directories` + lockdown, deadline kill). gVisor/cgroups apply only on the Linux worker image and are verified there | gVisor is Linux-only | §9 |
+| D12 | 2026-12-05 | Chart palette is the validated dataviz reference instance (adjacent CVD ΔE ≥ 11.8). Four hues are under 3:1 on white, so every chart has a non-colour path to its values: "Show the numbers" (sheet and story), optional direct labels, and legends. The palette lives in `lib/design/tokens.ts`, mirrored as `--color-chart-*` and tested for drift | Colour-safe charts without a brand palette in DESIGN.md | §7.5, §8 |
+| D13 | 2026-12-05 | Chart-facing text uses plain names derived from column names ("hours_studied" → "Hours studied", "_pct" → "(%)"); shelves, SQL and method notes keep the real names; typed titles are never changed. Summaries report rows per group and blank values left out | Students' charts go into reports; the UI judge flagged raw identifiers | §7.5, §7.8, §8 |
+| D14 | 2026-12-05 | Exported images are exactly the chosen preset; text scales with width (2× on a 1600 px slide) so it reads when the image is shrunk onto a slide or page | Exports were legible only at 100% | §7.8 |
+| D15 | 2026-12-05 | Server projects preview and configure files in the browser (in-memory DuckDB-Wasm, nothing stored) before the consent step, so server imports use the same options as local ones | Server imports had no type/blank-marker control | §7.1, §7.2 |
+| D16 | 2026-12-05 | Until Inngest Connect is wired (D9), ingest is dispatched by an authenticated HTTP wake plus polling. Publication is fenced on the job lease and the source's existence | Scale-to-zero wake-up; late attempts must not publish | §9 |
+
+## D17. Local projects attach a seeded OPFS database
+
+**Problem.** DuckDB-Wasm binds an OPFS database file on open only when the file is already non-empty. Inside `ATTACH` it also rewrites `opfs://` paths, so a registered name never matches. A new local project's database therefore lived in memory ("Buffering missing file"), and its data was lost on reload. That broke PRD §7.1 ("reopens offline").
+
+**Decision.**
+- The engine opens in memory.
+- It seeds a new project's OPFS file with a valid empty database. `scripts/vendor-duckdb.mjs` builds that file with the same core (v1.5.4) and serves it from `/duckdb/empty.duckdb`, where the service worker caches it.
+- It registers the `.duckdb` and `.wal` OPFS handles under plain names, then runs `ATTACH … AS project; USE project`.
+- `CHECKPOINT project` runs after every write.
+- If OPFS is unavailable (for example, the project is open in another tab), the engine falls back to memory and shows the existing visible warning.
+
+**Evidence.**
+- The close-and-reopen check finds the table again, with a 536 KB file on OPFS.
+- `e2e/local-offline-privacy.spec.ts` passes.

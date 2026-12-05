@@ -72,7 +72,11 @@ export function ProjectsView() {
   useEffect(() => {
     if (params.get("new") === "1") setOpen(true);
     const sample = params.get("sample");
-    if (sample && sample in SAMPLES) void create({ name: SAMPLES[sample as SampleId].title, mode: "local", assignment: true }, sample);
+    if (sample && sample in SAMPLES) {
+      // Consume the parameter first, so a reload or Back can't create the project twice.
+      history.replaceState(null, "", "/projects");
+      void create({ name: SAMPLES[sample as SampleId].title, mode: "local", assignment: true }, sample);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -221,7 +225,7 @@ export function ProjectsView() {
   );
 }
 
-function EmptyState({ onNew, onSample }: { onNew: () => void; onSample: () => void }) {
+function EmptyState({ onNew, onSample }: { onNew: () => void; onSample: () => unknown }) {
   const [starting, setStarting] = useState(false);
   return (
     <div className="hairline-over mt-8 overflow-hidden rounded-lg bg-canvas px-6 py-16 text-center shadow-2" aria-busy={starting}>
@@ -233,7 +237,7 @@ function EmptyState({ onNew, onSample }: { onNew: () => void; onSample: () => vo
           <Button variant="primary" size="pill" onClick={onNew}>
             <Plus /> New project
           </Button>
-          <Button variant="secondary" size="pill" disabled={starting} onClick={() => (setStarting(true), onSample())}>
+          <Button variant="secondary" size="pill" disabled={starting} onClick={() => (setStarting(true), Promise.resolve(onSample()).catch((e: unknown) => toast.error(`Couldn’t open the sample: ${e instanceof Error ? e.message : String(e)}. Try again.`)).finally(() => setStarting(false)))}>
             {starting ? <Loader2 className="animate-spin" /> : null}
             {starting ? "Opening the penguins…" : "Try the penguins dataset"}
           </Button>

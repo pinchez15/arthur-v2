@@ -20,6 +20,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
   const total = Number(count.data?.rows[0]?.[0] ?? 0);
   const pages = useRef(new Map<number, Cell[][]>());
   const loading = useRef(new Set<number>());
+  const failed = useRef(new Set<number>());
   const [, force] = useState(0);
   const parent = useRef<HTMLDivElement>(null);
 
@@ -31,6 +32,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
     baseRef.current = base;
     pages.current = new Map();
     loading.current = new Set();
+    failed.current = new Set();
     force((n) => n + 1);
     parent.current?.scrollTo({ top: 0 });
   }, [base]);
@@ -54,7 +56,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
     if (!base || !engine || !items.length) return;
     const need = new Set(items.map((i) => Math.floor(i.index / PAGE)));
     for (const p of need) {
-      if (pages.current.has(p) || loading.current.has(p)) continue;
+      if (pages.current.has(p) || loading.current.has(p) || failed.current.has(p)) continue;
       loading.current.add(p);
       const myBase = base;
       engine.query(`${base} LIMIT ${PAGE} OFFSET ${p * PAGE}`).then(
@@ -64,7 +66,12 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
           loading.current.delete(p);
           force((n) => n + 1);
         },
-        () => loading.current.delete(p),
+        () => {
+          // Don't retry in a loop; mark the page so its rows say what happened.
+          loading.current.delete(p);
+          failed.current.add(p);
+          force((n) => n + 1);
+        },
       );
     }
   }, [items, base, engine]);
@@ -185,7 +192,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
                         style={{ width: widths[j] }}
                         className={cn("shrink-0 truncate border-r border-hairline/70 px-2 leading-[30px]", num ? "tabular text-right font-mono text-caption" : "text-body-sm", focused && activeId === `gc-${vi.index}-${j}` && "shadow-[inset_0_0_0_2px_var(--color-link)]")}
                       >
-                        {row === undefined ? <span className="inline-block h-2.5 w-2/3 animate-pulse rounded-xs bg-canvas-soft-2 align-middle" /> : v === null ? <span className="font-mono text-caption text-body">blank</span> : typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : String(v)}
+                        {row === undefined ? (failed.current.has(Math.floor(vi.index / PAGE)) ? (j === 0 ? <span className="text-caption text-error-deep">Couldn&rsquo;t load these rows</span> : null) : <span className="inline-block h-2.5 w-2/3 animate-pulse rounded-xs bg-canvas-soft-2 align-middle" />) : v === null ? <span className="font-mono text-caption text-body">blank</span> : typeof v === "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : String(v)}
                       </div>
                     );
                   })}
@@ -200,7 +207,7 @@ export function GridTab({ compiled }: { compiled: CompiledDataset | null }) {
       <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-4 border-t border-hairline bg-canvas-soft px-4 py-1 font-mono text-caption text-body" aria-live="polite">
         <span>{count.loading ? "Counting…" : `${formatCount(total)} rows · ${ncols} columns`}</span>
         {focused && active.r >= 0 && activeRow && (
-          <span className="min-w-0 max-w-[50%] truncate text-ink" title={fmtCell(activeValue)}>
+          <span className="min-w-0 basis-full break-words text-ink">
             Row {formatCount(active.r + 1)} · {compiled.columns[active.c]!.name}: {fmtCell(activeValue)}
           </span>
         )}

@@ -31,9 +31,13 @@ describe("group counts and blanks", () => {
     expect(q.labels.yTitle).toBe("Average hours studied");
     expect(methodLine(q.labels, v)).toMatch(/2 blank values left out$/);
   });
-  it("box plot: blanks per group, outliers not double counted", async () => {
+  it("box plot: blanks per group, outliers not double counted, all-blank groups still counted", async () => {
     const q = compileChart({ worksheet: ws("boxplot", "none"), datasetSql: data, columns, calcFields: [] });
     const v = rowsToObjects(await db.query(q.sql));
     expect(blanksLeftOut(v)).toBe(2);
+    const withEmptyGroup = `${data} UNION ALL SELECT 'Art', NULL UNION ALL SELECT 'Art', NULL`;
+    const v2 = rowsToObjects(await db.query(compileChart({ worksheet: ws("boxplot", "none"), datasetSql: withEmptyGroup, columns, calcFields: [] }).sql));
+    expect(blanksLeftOut(v2)).toBe(4);
+    expect(v2.filter((r) => r.kind === "box").map((r) => r.x).sort()).toEqual(["Bio", "Math"]);
   });
 });

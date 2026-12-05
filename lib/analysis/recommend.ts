@@ -1,5 +1,6 @@
 // Chart recommendations with reasons (PRD §7.5, §8). Rule-based and deterministic: each
 // suggestion says why it fits, in terms a statistics student can check.
+import { humaniseLabel } from "@/lib/query/display-name";
 import type { ChartType, Column, FieldRef } from "@/lib/model/schema";
 import { isNumeric, isTemporal } from "@/lib/query/types";
 
@@ -75,7 +76,9 @@ export function recommend(fields: FieldInfo[]): Recommendation[] {
       title: `${c0.name} × ${c1.name}`,
       reason: "Counts rows for every combination of two categories, so you can spot which pairs are common or missing.",
     });
-  return out.slice(0, 6);
+  // Same plain names the chart itself will show ("Average hours studied by major").
+  const names = fields.map((f) => f.name);
+  return out.slice(0, 6).map((r) => ({ ...r, title: humaniseLabel(r.title, names) }));
 }
 
 /** Reasons a chart type does or doesn't suit the current shelves. Shown when the user picks a type. */

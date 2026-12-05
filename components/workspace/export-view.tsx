@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, Check, ClipboardCopy, Download, FileSpreadsheet, Loader2, Maximize2, TriangleAlert } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -11,11 +11,11 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/lib/store/workspace";
-import { compileChart, methodLine } from "@/lib/query/chart";
+import { compileChart, MAX_MARKS, methodLine } from "@/lib/query/chart";
 import { compileDataset } from "@/lib/query/pipeline";
 import { rowsToObjects } from "@/lib/engine/result";
 import { buildSpec, exportChart } from "@/lib/chart/render";
-import { fileNameFor, fingerprint, footerHeight, footerLines, textScale, SIZES, svgToPng, tableSvg, withFooterPng, withFooterSvg, type SizeId } from "@/lib/chart/export";
+import { fileNameFor, fingerprint, footerHeight, footerLines, textScale, wrapFooter, SIZES, svgToPng, tableSvg, withFooterPng, withFooterSvg, type SizeId } from "@/lib/chart/export";
 import { exportProjectArchive } from "@/lib/store/archive";
 import { getBrowserEngine } from "@/lib/engine/browser/duckdb";
 import { dbNameFor } from "@/lib/store/local";
@@ -47,10 +47,11 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   const ds = project.datasets.find((d) => d.id === w.datasetId)!;
   const compiled = await compileDataset(project, w.datasetId, { describe: engine.describe });
   const q = compileChart({ worksheet: w, datasetSql: compiled.sql, columns: compiled.columns, calcFields: ds.calcFields });
-  const values = rowsToObjects(await engine.query(q.sql));
+  // Same mark cap as the sheet, so the export draws exactly what the student saw.
+  const values = rowsToObjects(await engine.query(q.sql)).slice(0, MAX_MARKS);
   const { width, height } = SIZES[opts.size];
-  const lines = footerLines(project, w, q, opts);
   const t = textScale(width);
+  const lines = wrapFooter(footerLines(project, w, q, opts), width, t);
   const chartH = height - footerHeight(lines, t);
   const subtitle = [w.format.subtitle, methodLine(q.labels, values)].filter(Boolean) as string[];
   const text: Rendered["text"] = { title: q.labels.title, subtitle, footer: lines };
@@ -117,6 +118,7 @@ export function ExportView() {
   const previewKey = previewId ? JSON.stringify([previewId, size, source, method, dataVersion, fingerprint(project, project.worksheets.find((w) => w.id === previewId)!)]) : null;
   const [preview, setPreview] = useState<{ key: string; url: string; text: Rendered["text"]; size: SizeId } | { key: string; error: string } | null>(null);
   const [enlarged, setEnlarged] = useState(false);
+  const enlargeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!previewKey || !previewId || !engine) return;
     let cancelled = false;
@@ -287,7 +289,7 @@ export function ExportView() {
               <figure className="mt-5" aria-labelledby="ex-preview-cap">
                 <div className="relative overflow-hidden rounded-md bg-canvas shadow-[inset_0_0_0_1px_var(--color-hairline)]" style={{ aspectRatio: `${SIZES[ready?.size ?? size].width} / ${SIZES[ready?.size ?? size].height}`, maxHeight: 360 }}>
                   {ready ? (
-                    <button type="button" onClick={() => setEnlarged(true)} className="group block size-full cursor-zoom-in" aria-label={`Open the preview of “${ready.text.title}” at full size`}>
+                    <button ref={enlargeRef} type="button" onClick={() => setEnlarged(true)} className="group block size-full cursor-zoom-in" aria-label={`Open the preview of “${ready.text.title}” at full size`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={ready.url} alt="" className="size-full object-contain" />
                       <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-sm bg-canvas/95 px-2 py-1 text-caption text-ink shadow-2 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 sm:opacity-80">
@@ -308,15 +310,21 @@ export function ExportView() {
                   )}
                 </div>
                 <figcaption id="ex-preview-cap" className="mt-2 flex justify-between font-mono text-caption text-body">
-                  <span>Preview{selected.size > 1 ? " · first selected chart" : ""}</span>
-                  <span className="tabular">{fmtDims(SIZES[ready?.size ?? size], format, scale)}</span>
+                  <span>Preview at 1×{format === "svg" ? ", same layout as the SVG" : ""}{selected.size > 1 ? " · first selected chart" : ""}</span>
+                  <span className="tabular">Downloads at {fmtDims(SIZES[ready?.size ?? size], format, scale)}</span>
                 </figcaption>
                 {ready && <PrintedText text={ready.text} />}
               </figure>
             )}
             {enlarged && ready && (
               <Dialog open onOpenChange={(o) => !o && setEnlarged(false)}>
-                <DialogContent className="max-w-[min(1680px,95vw)]">
+                <DialogContent
+                  className="max-w-[min(1680px,95vw)]"
+                  onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                    enlargeRef.current?.focus();
+                  }}
+                >
                   <DialogHeader>
                     <DialogTitle>{ready.text.title}</DialogTitle>
                     <DialogDescription>
@@ -364,7 +372,7 @@ export function ExportView() {
               <Button variant="primary" className="flex-1" disabled={!selected.size || !!busy} onClick={run}>
                 {busy === "charts" ? <Loader2 className="animate-spin" /> : <Download />} Download {selected.size > 1 ? `${selected.size} charts` : "chart"}
               </Button>
-              <Button variant="secondary" disabled={selected.size !== 1 || !!busy || typeof ClipboardItem === "undefined"} onClick={copy} title="Copy the image to paste into slides">
+              <Button variant="secondary" disabled={selected.size !== 1 || !!busy || typeof ClipboardItem === "undefined"} onClick={copy} title="Copies a PNG image to paste into slides or documents">
                 {busy === "copy" ? <Loader2 className="animate-spin" /> : <ClipboardCopy />} Copy
               </Button>
             </div>

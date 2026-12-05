@@ -15,8 +15,11 @@ import { Shell } from "./shell";
 import { clearQueryCache } from "@/lib/client/use-query";
 import { addSampleDataset } from "./samples";
 
-export function Workspace({ id }: { id: string }) {
+export function Workspace({ id: routeId }: { id: string }) {
   const params = useSearchParams();
+  // Offline, the service worker may serve the cached shell of another project; the address bar is
+  // the source of truth for which project to open.
+  const id = typeof window === "undefined" ? routeId : (decodeURIComponent(location.pathname.split("/")[2] ?? "") || routeId);
   const project = useWorkspace((s) => s.project);
   const setProject = useWorkspace((s) => s.setProject);
   const setEngine = useWorkspace((s) => s.setEngine);
@@ -65,7 +68,10 @@ export function Workspace({ id }: { id: string }) {
       (globalThis as unknown as { __arthurEngine?: Engine }).__arthurEngine = engine;
       setEngine(engine);
       const sample = params.get("sample");
-      if (sample && p.sources.length === 0) await addSampleDataset(sample);
+      if (sample) {
+        history.replaceState(null, "", location.pathname);
+        if (p.sources.length === 0) await addSampleDataset(sample);
+      }
     })().catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       cancelled = true;

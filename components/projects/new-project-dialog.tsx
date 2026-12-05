@@ -71,7 +71,8 @@ export function NewProjectDialog({
                     className={cn(
                       "relative grid gap-2 rounded-md bg-canvas p-4 text-left shadow-hairline transition-shadow duration-150",
                       selected ? "shadow-[0_0_0_2px_var(--color-ink)]" : "hover:shadow-[0_0_0_1px_var(--color-hairline-strong)]",
-                      disabled && "cursor-not-allowed opacity-60",
+                      // Unavailable: a dashed outline and soft fill instead of dimming, so the help text keeps AA contrast.
+                      disabled && "cursor-not-allowed bg-canvas-soft shadow-none outline-dashed outline-1 outline-hairline-strong hover:shadow-none",
                     )}
                   >
                     <div className="flex items-center justify-between">
@@ -81,10 +82,10 @@ export function NewProjectDialog({
                           <Check className="size-3" />
                         </motion.span>
                       ) : (
-                        o.tag && <span className="font-mono text-caption text-body">{o.tag}</span>
+                        o.tag && <span className="rounded-xs bg-canvas-soft-2 px-1.5 py-0.5 text-caption font-medium text-body shadow-hairline">{o.tag}</span>
                       )}
                     </div>
-                    <span className="text-body-sm font-medium">{o.title}</span>
+                    <span className={cn("text-body-sm font-medium", disabled && "text-body")}>{o.title}</span>
                     <span className="text-caption text-body">{o.body}</span>
                   </button>
                 );

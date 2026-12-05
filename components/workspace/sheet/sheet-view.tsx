@@ -258,7 +258,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
                     <ChartCanvas w={w} chart={chart} onUnmatched={setUnmatched} className="m-3 min-h-[320px] flex-1" />
                   )}
                   <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline px-5 py-2 font-mono text-caption text-body">
-                    {chart.values && <span>{chart.values.length.toLocaleString()} marks</span>}
+                    {chart.values && <span>{markCount(chart.values)}</span>}
                     {w.filters.length > 0 && <span>{w.filters.length} filter{w.filters.length === 1 ? "" : "s"} on</span>}
                     {chart.truncated && <span className="text-warning-deep">First 5,000 shown</span>}
                     {unmatched.length > 0 && w.chart === "map" && <span className="text-warning-deep">Not on the map: {unmatched.slice(0, 5).join(", ")}{unmatched.length > 5 ? ` +${unmatched.length - 5}` : ""}</span>}
@@ -347,7 +347,7 @@ function Recommendations({ datasetSql, fields, onPick }: { datasetSql?: string; 
       <p className="eyebrow flex items-center gap-1.5">
         <Lightbulb className="size-3.5" /> Suggested starting points
       </p>
-      <h2 className="mt-2 text-display-sm">Drag fields onto the shelves, or start from one of these.</h2>
+      <h2 className="mt-2 text-display-sm">Drag fields onto the shelves (or use each field&rsquo;s menu), or start from one of these.</h2>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         {recs.map((r, i) => {
           const Icon = CHART_ICON[r.chart];
@@ -385,4 +385,12 @@ function InspectDialog({ w, fields, onClose }: { w: Worksheet; fields: FieldItem
       </DialogContent>
     </Dialog>
   );
+}
+
+/** "11 boxes · 5 outlier points" for box plots; "11 marks" otherwise. */
+function markCount(values: Record<string, unknown>[]): string {
+  const boxes = values.filter((v) => v.kind === "box").length;
+  const outliers = values.filter((v) => v.kind === "outlier").length;
+  if (boxes || outliers) return [`${boxes.toLocaleString()} box${boxes === 1 ? "" : "es"}`, outliers ? `${outliers.toLocaleString()} outlier point${outliers === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
+  return `${values.length.toLocaleString()} mark${values.length === 1 ? "" : "s"}`;
 }

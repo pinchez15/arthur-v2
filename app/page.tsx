@@ -17,7 +17,7 @@ export default function Landing() {
             <Link href="#privacy" className="hidden rounded-full px-3 py-2 text-body-sm text-body hover:text-ink sm:inline-flex">
               Privacy
             </Link>
-            <Button asChild variant="primary" size="sm">
+            <Button asChild variant="secondary" size="sm">
               <Link href="/projects">Open Arthur</Link>
             </Button>
           </nav>

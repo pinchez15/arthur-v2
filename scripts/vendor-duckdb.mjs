@@ -45,3 +45,16 @@ if (!existsSync(path.join(extDir, VERSION))) {
   for (const e of EXTS) await c.run(`INSTALL ${e}`);
   console.log(`installed native extensions into ${path.relative(ROOT, extDir)}`);
 }
+
+// A valid empty database for new local projects. DuckDB-Wasm only binds an OPFS file that is
+// already non-empty, so the browser writes these bytes into a new project's OPFS file first.
+const empty = path.join(OUT, "empty.duckdb");
+if (!existsSync(empty)) {
+  const { DuckDBInstance } = await import("@duckdb/node-api");
+  const db = await DuckDBInstance.create(empty);
+  const c = await db.connect();
+  await c.run("CHECKPOINT");
+  c.closeSync?.();
+  db.closeSync?.();
+  console.log(`wrote ${path.relative(ROOT, empty)}`);
+}

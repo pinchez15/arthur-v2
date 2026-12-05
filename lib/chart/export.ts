@@ -69,6 +69,30 @@ export const textScale = (width: number) => Math.min(2, Math.max(1.15, width / 8
 const FOOT_FAMILY = "'Geist Variable', Geist, system-ui, sans-serif";
 const FOOT = (t: number) => ({ font: 13 * t, line: 20 * t, pad: 16 * t });
 
+/** Wraps footer lines to the image width at the footer's text size (Geist averages ~0.55 em a character). */
+export function wrapFooter(lines: string[], width: number, t = 1): string[] {
+  const f = FOOT(t);
+  const max = Math.max(20, Math.floor((width - f.pad * 2) / (f.font * 0.56)));
+  return lines.flatMap((line) => {
+    const out: string[] = [];
+    let cur = "";
+    for (const word of line.split(/\s+/)) {
+      if (!cur) cur = word;
+      else if ((cur + " " + word).length <= max) cur += " " + word;
+      else {
+        out.push(cur);
+        cur = word;
+      }
+      while (cur.length > max) {
+        out.push(cur.slice(0, max));
+        cur = cur.slice(max);
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  });
+}
+
 /** Pixels the footer adds under the chart (at 1× pixel ratio); the chart is drawn shorter by exactly this much. */
 export const footerHeight = (lines: string[], t = 1) => (lines.length ? Math.round(FOOT(t).pad + lines.length * FOOT(t).line) : 0);
 

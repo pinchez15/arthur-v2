@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: { default: "Arthur", template: "%s · Arthur" },
   description: "Turn raw data into clear, explainable charts for your own slides and assignments.",
   applicationName: "Arthur",
+  icons: { icon: "/icon.svg" },
 };
 
 export const viewport: Viewport = {

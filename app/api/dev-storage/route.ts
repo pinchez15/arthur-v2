@@ -12,7 +12,7 @@ export async function PUT(req: Request) {
   if (!grant) return NextResponse.json({ error: "This upload link expired. Resume the upload." }, { status: 403 });
   if (!req.body) return NextResponse.json({ error: "Empty part" }, { status: 400 });
   try {
-    await fsStorage(path.resolve(process.env.ARTHUR_FS_STORAGE ?? ".data/storage")).writePart(grant.multipartId, grant.part, req.body);
+    await fsStorage(path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_FS_STORAGE ?? ".data/storage")).writePart(grant.multipartId, grant.part, req.body);
   } catch {
     return NextResponse.json({ error: "This upload is no longer open." }, { status: 410 });
   }

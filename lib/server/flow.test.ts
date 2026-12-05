@@ -102,6 +102,19 @@ describe("server mode flow", () => {
     expect(after.project.sources.length).toBe(1);
   });
 
+  it("a project deleted while its upload is queued publishes nothing", async () => {
+    const p2 = emptyProject("In flight", "server");
+    await svc.createProject(A, p2);
+    const plan = await svc.startUpload(A, p2.id, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
+    const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
+    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    const { jobId } = await svc.completeUpload(A, plan.uploadId);
+    await svc.deleteProject(A, p2.id);
+    await expect(runIngest(jobId)).resolves.toBeTypeOf("boolean");
+    await expect(svc.getProject(A, p2.id)).rejects.toMatchObject({ status: 404 });
+    expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", "u", A, p2.id))).toBe(false);
+  });
+
   it("deletes the project, its rows and its stored files", async () => {
     const objects = path.join(process.env.ARTHUR_FS_STORAGE!, "objects", "u", A, pid);
     expect(existsSync(objects)).toBe(true);

@@ -62,6 +62,8 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
   const [name, setName] = useState(relink?.name ?? "");
   const [store, setStore] = useState(true);
   const [preview, setPreview] = useState<QueryResult | null>(null);
+  // The file and settings the shown preview was made from; Import needs them to match the current ones.
+  const [previewFor, setPreviewFor] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   // Blank markers are detected once per file; after that the student's choices stand.
@@ -92,10 +94,13 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
     [relink],
   );
 
+  const settingsKey = file ? JSON.stringify([file.name, file.size, file.lastModified, opts]) : "";
+
   // Re-run the preview whenever the file or options change.
   useEffect(() => {
     if (!file || !engine?.preview) return;
     let cancel = false;
+    const key = settingsKey;
     setPreviewing(true);
     setPreviewError(null);
     engine
@@ -103,6 +108,7 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
       .then((r) => {
         if (cancel) return;
         setPreview(r);
+        setPreviewFor(key);
         // First preview: offer detected null markers like NA.
         if (detectedFor.current !== file && !relink) {
           detectedFor.current = file;
@@ -201,7 +207,7 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
         <Button variant="ghost" size="sm" onClick={() => (setFile(null), setPreview(null))} disabled={!!importing}>
           <X /> Choose another file
         </Button>
-        <Button variant="primary" size="sm" onClick={doImport} disabled={!preview || previewing || !!previewError || !!importing} title={previewing ? "Updating the preview…" : undefined}>
+        <Button variant="primary" size="sm" onClick={doImport} disabled={!preview || previewFor !== settingsKey || !!previewError || !!importing} title={previewFor !== settingsKey ? "Updating the preview…" : undefined}>
           {importing ? <Loader2 className="animate-spin" /> : null}
           {importing ? `Importing… ${elapsed}s` : relink ? "Relink" : server ? "Review upload" : "Import"}
         </Button>

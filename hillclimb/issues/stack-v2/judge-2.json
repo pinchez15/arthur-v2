@@ -1,0 +1,97 @@
+{
+  "score": 49,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 6,
+      "note": "Implements both compute modes and the consent flow, with P0 gaps in offline reopen, resumable upload, retention, and reproducibility (§7.1–§7.2, §7.7–§7.8)."
+    },
+    {
+      "id": "C2",
+      "score": 4,
+      "note": "Fixes the core version mismatch and enforces one SQL statement, but timestamp conversion and job publication still produce incorrect results."
+    },
+    {
+      "id": "C3",
+      "score": 3,
+      "note": "Local mode needs no account and the server UI asks for consent. Storage authorization, deletion, retention, and offline reopen remain incomplete."
+    },
+    {
+      "id": "C4",
+      "score": 5,
+      "note": "Preparation has undo and redo, fuzzy matches require approval, and exports have stale indicators. Relinking accepts changed files and stories follow live worksheets."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "Guided steps, chart suggestions with reasons, aggregation labels, visible estimates and caveats, and SQL inspection support learners and experts."
+    },
+    {
+      "id": "C6",
+      "score": 3,
+      "note": "A browser worker, virtualized grid, and object storage are in place. Vercel still executes queries, grid pages accumulate, and the 1 GB path is unmeasured."
+    },
+    {
+      "id": "C7",
+      "score": 6,
+      "note": "Keeps the solo scope and shares the SQL compiler. The interim dispatcher, handwritten S3 signing, and split query and ingest hosts add operational complexity."
+    },
+    {
+      "id": "C8",
+      "score": 4,
+      "note": "Repository tests and read-only probes support specific claims. Hosted isolation, multipart recovery, and the release-scale and offline gates lack passing evidence."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "Production query execution lacks an enforced OS isolation boundary.",
+      "evidence": "The Next.js query route calls DuckDB directly in the Vercel function. The sandbox launcher permits a plain child process when its wrapper is unset and configures no cgroup limits. The claimed memory test accepts any failure, while the SQL guard rejects its table function before memory is exercised. [Query route](/Users/natepinches/dev/arthur.v2/app/api/projects/[id]/query/route.ts:8) · [Sandbox launcher](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.ts:50) · [Memory test](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.test.ts:88) · [SQL guard](/Users/natepinches/dev/arthur.v2/lib/query/guard.ts:28)",
+      "prd_ref": "§7.3, §9 and rubric security"
+    },
+    {
+      "defect": "RLS checks row ownership while privileged storage operations trust mutable object references.",
+      "evidence": "The migration lets the authenticated role write object references and ingest payloads. The service worker resolves an upload by ID alone, and query staging accepts the stored derived key. If the authenticated role is exposed through the Supabase Data API, row ownership leaves those privileged reads insufficiently scoped. The filesystem fallback also checks only the shared objects root after normalizing a client-supplied project ID. [Grants](/Users/natepinches/dev/arthur.v2/db/migrations/0001_init.sql:93) · [Ingest lookup](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:51) · [Query staging](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:156) · [Project creation](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:30) · [Storage paths](/Users/natepinches/dev/arthur.v2/lib/server/storage.ts:37) · [Supabase Data API controls](https://supabase.com/docs/guides/api/securing-your-api)",
+      "prd_ref": "§7.1, §7.2, §9 and rubric security"
+    },
+    {
+      "defect": "Retries, deletion, and retention can leave data behind or publish stale work.",
+      "evidence": "The current tree checks the lease owner, addressing part of the candidate's stated gap. It writes to the same derived key before checking the lease and omits expiry and attempt checks. A third crashed attempt can stay marked running. Deletion removes metadata before object cleanup, leaves multipart sessions and the derived cache untouched, and has no durable retry. The deletion test deletes before ingest claims the job. The consent screen promises inactivity expiry, but the repository shows no expiry job. [Claim and publication](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:33) · [Derived upload](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:74) · [Deletion](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:71) · [Queued deletion test](/Users/natepinches/dev/arthur.v2/lib/server/flow.test.ts:105) · [Retention promise](/Users/natepinches/dev/arthur.v2/components/workspace/server-upload.tsx:98)",
+      "prd_ref": "§7.1, §7.2, §9"
+    },
+    {
+      "defect": "The hosted large-file path does not meet the resume or resource requirements.",
+      "evidence": "The upload UI creates a new session on each attempt. It saves completed part numbers but provides no way to recover the plan after reload or reconcile it with Storage. Part grants omit byte length, and reservations cover original bytes per account only. Derived uploads read the entire database into memory. Buffered query responses can pass Arthur's 8 MiB cap and exceed Vercel's 4.5 MB response limit. [Upload flow](/Users/natepinches/dev/arthur.v2/components/workspace/server-upload.tsx:43) · [Client part tracking](/Users/natepinches/dev/arthur.v2/lib/client/upload.ts:43) · [Quota reservation](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:116) · [Storage adapter](/Users/natepinches/dev/arthur.v2/lib/server/storage.ts:180) · [Vercel limits](https://vercel.com/docs/functions/limitations#request-body-size)",
+      "prd_ref": "§7.2, §9, §11"
+    },
+    {
+      "defect": "Matching DuckDB versions still yield different values, and saved evidence drifts.",
+      "evidence": "Read-only probes confirmed native and vendored Wasm both use v1.5.4 at 08e34c447b. For the same timestamp, the browser converter returned `2026-01-01 12:34:56.123` and native conversion returned `2026-01-01 12:34:56.123456`. The parity suite uses an alternate NativeEngine and blocking Wasm harness. Story points render the live worksheet and ignore their saved filters. Export reruns the query independently of the displayed result. [Browser conversion](/Users/natepinches/dev/arthur.v2/lib/engine/arrow.ts:48) · [Server conversion](/Users/natepinches/dev/arthur.v2/server/worker/sandbox-child.ts:87) · [Parity harness](/Users/natepinches/dev/arthur.v2/tests/parity.test.ts:20) · [Story rendering](/Users/natepinches/dev/arthur.v2/components/workspace/story-view.tsx:73) · [Export query](/Users/natepinches/dev/arthur.v2/components/workspace/export-view.tsx:45)",
+      "prd_ref": "§7.5, §7.7, §7.8, §10, §11"
+    },
+    {
+      "defect": "Local projects lack the required offline shell and safe source recovery.",
+      "evidence": "The PWA shell and OPFS quota handling are explicitly pending. Relink writes to the existing table before validating the file. A hash mismatch merely preserves the display name, and files over 256 MiB receive no hash. There is no recovery commit tying the table checkpoint to the saved manifest. [Candidate gaps](/Users/natepinches/dev/arthur.v2/hillclimb/issues/stack-v2/candidate-2.md) · [Browser import](/Users/natepinches/dev/arthur.v2/lib/engine/browser/duckdb.ts:128) · [Relink](/Users/natepinches/dev/arthur.v2/lib/client/import.ts:7)",
+      "prd_ref": "§7.1, §7.2, §9, §11"
+    }
+  ],
+  "improvements": [
+    "Route both ingest and queries to the EC2 worker and require its networkless sandbox at startup. Enforce process-tree CPU, memory, scratch, output, and deadline limits. Make the deployed isolation tests prove which control stopped each job.",
+    "Keep API clients out of storage and queue metadata. Validate canonical IDs and bind every privileged object operation to a live owner, project, and source revision. Verify this with two accounts against hosted Supabase.",
+    "Use immutable attempt-specific outputs and fence publication and failure on an unexpired attempt token. Make purge and expiry durable, including multipart abort and cache eviction. Test deletion during active upload, ingest, and query execution.",
+    "Persist the multipart session, reconcile completed parts against Storage, and enforce exact part sizes plus per-project quotas. Stream derived artifacts and use bounded query pages or private result artifacts. Verify interruption and resume with a real file over 1 GiB.",
+    "Normalize typed results through the actual browser and server adapters. Test timestamps, decimals, tie ordering, joins, and sampling. Pin saved story states to their inputs and render exports from the same result snapshot as the chart.",
+    "Precache the local shell and engine assets, stage relinks before committing, and check identity and schema before reconnecting saved work. Bound the grid cache and measure the 1 GB workflow, deep-page latency, offline reopen, quota recovery, and file-derived network traffic.",
+    "Name the pilot region and instance, then price occupied worker time, disk, egress, derived storage, and idle capacity. The cited 94–98 ms sample query does not establish 1 GB throughput or cost per productive query-hour."
+  ],
+  "rival_does_better": [
+    "Specifies a networkless, fail-closed deployment boundary for both ingest and queries, with independent resource enforcement.",
+    "Keeps Vercel on control requests and gives large query results a separate bounded transport.",
+    "Defines attempt-specific output keys, lease-fenced publication, deletion revocation, and server-authoritative multipart resume.",
+    "Sets measurable offline, privacy, ownership, deep-grid, parity, and export gates, and prices productive query time at an explicit utilization."
+  ],
+  "verdict": "revise",
+  "summary": "Round 2 fixes the DuckDB core mismatch and single-statement check, adds a wake request plus polling, and implements partial lease fencing and a local relink flow. The server data path and local offline recovery still block shipment. I verified the engine versions and timestamp mismatch with read-only probes and inspected test source. The stateful suites and hosted deployment were outside that verification, and the session approval policy denied CappaWork brain access.",
+  "computed_score": 49,
+  "model": "gpt-6.2-sol",
+  "seconds": 174
+}

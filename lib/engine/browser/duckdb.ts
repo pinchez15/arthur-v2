@@ -49,6 +49,22 @@ export function getPreviewEngine(): Promise<BrowserEngine> {
   return previewPromise;
 }
 
+/**
+ * DuckDB-Wasm binds an OPFS file only when it is already non-empty, so a new project's file must
+ * start as a valid empty DuckDB database. scripts/vendor-duckdb.mjs builds one with the same core
+ * version; it's served from /duckdb (and cached by the service worker for offline use).
+ */
+async function seedOpfsDatabase(base: string, dbName: string) {
+  const dir = await navigator.storage.getDirectory();
+  const fh = await dir.getFileHandle(`${dbName}.duckdb`, { create: true });
+  if ((await fh.getFile()).size > 0) return;
+  const res = await fetch(`${base}/empty.duckdb`);
+  if (!res.ok) throw new Error(`empty database: HTTP ${res.status}`);
+  const w = await fh.createWritable();
+  await w.write(await res.arrayBuffer());
+  await w.close();
+}
+
 async function create(dbName: string | null): Promise<BrowserEngine> {
   const base = `${location.origin}/duckdb`;
   const bundles: duckdb.DuckDBBundles = {
@@ -61,17 +77,39 @@ async function create(dbName: string | null): Promise<BrowserEngine> {
   await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
 
   // Persist in the origin-private file system when available; otherwise in memory with a warning.
-  let persistent = false;
-  try {
-    if (dbName === null) await db.open({ path: ":memory:" });
-    else if (typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function") {
-      await db.open({ path: `opfs://${dbName}.duckdb`, accessMode: duckdb.DuckDBAccessMode.READ_WRITE });
-      persistent = true;
+  // DuckDB-Wasm only binds an OPFS database file on OPEN when the file is already non-empty, so a
+  // new project's database silently lived in memory and was lost on reload. Instead: open in
+  // memory, register the OPFS files ourselves, ATTACH the project database and USE it.
+  await db.open({ path: ":memory:" });
+  let opfsFile: string | null = null;
+  if (dbName !== null && typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function") {
+    try {
+      await seedOpfsDatabase(base, dbName);
+      // Register the OPFS handles under plain names: DuckDB rewrites "opfs://" paths inside ATTACH,
+      // so a registered opfs:// name never matches and writes get buffered in memory instead.
+      const dir = await navigator.storage.getDirectory();
+      for (const f of [`${dbName}.duckdb`, `${dbName}.duckdb.wal`]) {
+        const h = await dir.getFileHandle(f, { create: true });
+        await db.registerFileHandle(f, h, duckdb.DuckDBDataProtocol.BROWSER_FSACCESS, true);
+      }
+      opfsFile = `${dbName}.duckdb`;
+    } catch (e) {
+      console.warn("[arthur] OPFS unavailable, using memory:", e instanceof Error ? e.message : String(e));
+      opfsFile = null; // e.g. the project is open in another tab, which holds the file
     }
-  } catch {
-    await db.open({ path: ":memory:" });
   }
   const conn = await db.connect();
+  let persistent = false;
+  if (opfsFile) {
+    try {
+      await conn.query(`ATTACH ${str(opfsFile)} AS project`);
+      await conn.query("USE project");
+      persistent = true;
+    } catch (e) {
+      console.warn("[arthur] couldn't attach the project database, using memory:", e);
+      persistent = false;
+    }
+  }
   await conn.query(`SET custom_extension_repository = ${str(`${base}/extensions`)}`);
   await conn.query("SET autoinstall_known_extensions = false");
   await conn.query("SET autoload_known_extensions = false");
@@ -100,7 +138,7 @@ async function create(dbName: string | null): Promise<BrowserEngine> {
       const r = arrowToResult(await conn.query(sql));
       return { ...r, ms: Math.round(performance.now() - t0) };
     });
-  const checkpoint = () => (persistent ? conn.query("CHECKPOINT").then(() => undefined) : Promise.resolve());
+  const checkpoint = () => (persistent ? conn.query("CHECKPOINT project").then(() => undefined) : Promise.resolve());
 
   return {
     persistent,

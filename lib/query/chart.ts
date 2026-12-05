@@ -358,6 +358,7 @@ o AS (SELECT v.x, v.v, row_number() OVER (PARTITION BY v.x ORDER BY abs(v.v - w.
 b AS (SELECT ${group} AS x, count(*) AS nb FROM base WHERE ${yf.sql} IS NULL GROUP BY 1)
 SELECT 'box' AS kind, x, lo, q1, med, q3, hi, n, NULL::DOUBLE AS y, 0 AS nout, coalesce(b.nb, 0) AS nb FROM w LEFT JOIN b USING (x)
 UNION ALL SELECT 'outlier', x, NULL, NULL, NULL, NULL, NULL, NULL, v, nout, 0 FROM o WHERE r <= ${OUTLIER_CAP}
+UNION ALL SELECT 'blanks', x, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, nb FROM b WHERE x NOT IN (SELECT x FROM w WHERE x IS NOT NULL)
 ORDER BY 1, 2 LIMIT ${MAX_MARKS + 1}`;
       const labels: ChartLabels = {
         title: w.format.title ?? `${yr.field}${w.x ? ` by ${w.x.field}` : ""}`,

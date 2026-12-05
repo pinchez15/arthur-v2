@@ -30,7 +30,7 @@ export interface Storage {
 
 let cached: Storage | null = null;
 export function storage(): Storage {
-  if (!cached) cached = process.env.S3_ENDPOINT ? s3Storage() : fsStorage(path.resolve(process.env.ARTHUR_FS_STORAGE ?? ".data/storage"));
+  if (!cached) cached = process.env.S3_ENDPOINT ? s3Storage() : fsStorage(path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_FS_STORAGE ?? ".data/storage"));
   return cached;
 }
 

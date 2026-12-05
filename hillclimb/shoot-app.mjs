@@ -86,7 +86,7 @@ try {
   await settle(2500);
   await shot("story");
   await nav(/^Export$/).click();
-  await page.locator('img[alt^="Preview of the exported image"]').waitFor({ timeout: 30000 }).catch(() => console.log("export preview did not render"));
+  await page.locator('button[aria-label^="Open the preview"]').waitFor({ timeout: 30000 }).catch(() => console.log("export preview did not render"));
   await settle(500);
   await shot("export");
   await nav(/Overview/).click();

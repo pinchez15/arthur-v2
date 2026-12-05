@@ -249,6 +249,8 @@ export const AuditEntry = z.object({
   summary: z.string(),
   rowsBefore: z.number().nullable(),
   rowsAfter: z.number().nullable(),
+  /** Cells this step changed in its column, when the preview measured it. */
+  valuesChanged: z.number().nullable().optional(),
   reversible: z.boolean(),
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;

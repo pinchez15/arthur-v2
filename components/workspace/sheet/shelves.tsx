@@ -77,11 +77,11 @@ export function Shelf({ id, label, value, field, onChange, hint }: { id: ShelfId
         )}
       >
         {value && field ? (
-          <span className={cn("inline-flex h-6 max-w-full items-center gap-1 rounded-xs pl-1.5 pr-0.5 text-caption shadow-hairline", numeric || field.aggregate ? "bg-link-bg-soft/70 text-link-deep" : "bg-canvas text-ink")}>
+          <span className={cn("inline-flex h-7 max-w-full items-center gap-1 rounded-xs pl-1.5 pr-0.5 text-caption shadow-hairline", numeric || field.aggregate ? "bg-link-bg-soft/70 text-link-deep" : "bg-canvas text-ink")}>
             <FieldIcon f={field} className="text-current" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="inline-flex min-w-0 items-center gap-1 rounded-xs px-0.5 font-mono hover:underline" aria-label={`Options for ${value.field}`}>
+                <button type="button" className="inline-flex h-6 min-w-0 items-center gap-1 rounded-xs px-1 font-mono hover:bg-canvas-soft-2/60" aria-label={`Options for ${value.field}: summary and grouping`}>
                   {value.agg !== "none" && <span className="font-medium">{AGG_SHORT[value.agg]}(</span>}
                   <span className="truncate">{value.field}</span>
                   {value.agg !== "none" && <span className="font-medium">)</span>}

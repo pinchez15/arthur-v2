@@ -53,7 +53,7 @@ export function topValuesSql(datasetSql: string, column: string, limit = 8): str
 export function miniHistSql(datasetSql: string, column: string, bins = 20): string {
   const q = ident(column);
   return `WITH s AS (SELECT ${q}::DOUBLE AS v FROM (${datasetSql}) __p WHERE ${q} IS NOT NULL), b AS (SELECT min(v) lo, max(v) hi FROM s)
-SELECT least(${bins - 1}, floor((v - lo) / nullif(hi - lo, 0) * ${bins}))::INT AS bin, count(*) AS n FROM s, b GROUP BY 1 ORDER BY 1`;
+SELECT coalesce(least(${bins - 1}, floor((v - lo) / nullif(hi - lo, 0) * ${bins}))::INT, ${Math.floor(bins / 2)}) AS bin, count(*) AS n FROM s, b GROUP BY 1 ORDER BY 1`;
 }
 
 export function caseVariantsSql(datasetSql: string, column: string): string {
@@ -124,7 +124,7 @@ export function distributionsSql(datasetSql: string, columns: Column[], top = 5)
   const parts = columns.map((c, i) => {
     const q = ident(c.name);
     if (isNumeric(c))
-      return `SELECT ${i} AS col, bin::VARCHAR AS k, n FROM (SELECT least(19, floor((v - lo) / nullif(hi - lo, 0) * 20))::INT AS bin, count(*) AS n
+      return `SELECT ${i} AS col, bin::VARCHAR AS k, n FROM (SELECT coalesce(least(19, floor((v - lo) / nullif(hi - lo, 0) * 20))::INT, 10) AS bin, count(*) AS n
   FROM (SELECT ${q}::DOUBLE AS v FROM d WHERE ${q} IS NOT NULL) s, (SELECT min(${q})::DOUBLE lo, max(${q})::DOUBLE hi FROM d) b GROUP BY 1)`;
     return `SELECT ${i} AS col, k, n FROM (SELECT ${q}::VARCHAR AS k, count(*) AS n FROM d GROUP BY 1 ORDER BY n DESC, k NULLS LAST LIMIT ${top})`;
   });

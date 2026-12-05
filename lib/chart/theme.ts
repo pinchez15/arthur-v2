@@ -37,7 +37,7 @@ export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "div
       tickColor: AXIS,
       tickSize: 4,
       labelPadding: 4,
-      labelLimit: 160,
+      labelLimit: 180 * size, // scales with the text so export labels aren't cut shorter than on screen
     },
     axisBand: { grid: false, domain: true, ticks: false },
     axisX: { grid: false },

@@ -108,12 +108,13 @@ function PointChart({ w }: { w: Worksheet }) {
   const setView = useWorkspace((s) => s.setView);
   return (
     <div className="flex flex-col rounded-md shadow-hairline">
-      <div className="flex items-center justify-between px-3 pt-2">
+      <div className="grid gap-1 px-3 pt-2">
+        {/* Title and method wrap in full: the aggregation and blanks left out are part of what the chart says. */}
         <div className="min-w-0">
-          <p className="truncate text-caption font-medium" title={chart.query?.labels.title ?? w.name}>{chart.query?.labels.title ?? w.name}</p>
-          {methodLine(chart.query?.labels, chart.values) && <p className="truncate font-mono text-caption text-body" title={methodLine(chart.query?.labels, chart.values)!}>{methodLine(chart.query?.labels, chart.values)}</p>}
+          <p className="text-caption font-medium">{chart.query?.labels.title ?? w.name}</p>
+          {methodLine(chart.query?.labels, chart.values) && <p className="font-mono text-caption text-body">{methodLine(chart.query?.labels, chart.values)}</p>}
         </div>
-        <span className="flex shrink-0 items-center gap-3">
+        <span className="flex items-center gap-3">
           {chart.query && chart.values && chart.values.length > 0 && (
             <Button variant="link" size="sm" className="h-6 px-0 text-caption" onClick={() => setNumbers(true)}>
               Numbers

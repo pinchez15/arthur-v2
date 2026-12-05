@@ -33,7 +33,7 @@ interface WorkspaceState {
   update(fn: (draft: Project) => void, opts?: { audit?: Omit<AuditEntry, "at"> }): void;
   bumpData(): void;
   // preparation
-  applyStep(datasetId: string, step: Step extends infer S ? (S extends unknown ? Omit<S, "id" | "at"> : never) : never, rows?: { before: number | null; after: number | null }): void;
+  applyStep(datasetId: string, step: Step extends infer S ? (S extends unknown ? Omit<S, "id" | "at"> : never) : never, rows?: { before: number | null; after: number | null; changed?: number | null }): void;
   undo(datasetId: string): void;
   redo(datasetId: string): void;
   removeStep(datasetId: string, stepId: string): void;
@@ -100,7 +100,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
         ds.steps = [...ds.steps.slice(0, ds.cursor), step];
         ds.cursor = ds.steps.length;
       },
-      { audit: { datasetId, stepId: step.id, action: "apply", op: step.op, summary: describeStep(step), rowsBefore: rows?.before ?? null, rowsAfter: rows?.after ?? null, reversible: true } },
+      { audit: { datasetId, stepId: step.id, action: "apply", op: step.op, summary: describeStep(step), rowsBefore: rows?.before ?? null, rowsAfter: rows?.after ?? null, valuesChanged: rows?.changed ?? null, reversible: true } },
     );
   },
   undo(datasetId) {

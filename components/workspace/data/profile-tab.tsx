@@ -49,7 +49,7 @@ export function ProfileTab({ datasetId, compiled }: { datasetId: string; compile
       </div>
       <div className="grid gap-3 px-6 pb-8 sm:grid-cols-2 xl:grid-cols-3">
         {profile.columns.map((c, i) => (
-          <ColumnCard key={c.name} datasetId={datasetId} dist={dists?.get(c.name) ?? null} p={c} rawType={compiled.columns[i]?.rawType} issues={issues.filter((x) => x.column === c.name)} />
+          <ColumnCard key={c.name} datasetId={datasetId} dist={dists?.get(c.name) ?? (distQ.error ? { failed: true } : null)} p={c} rawType={compiled.columns[i]?.rawType} issues={issues.filter((x) => x.column === c.name)} />
         ))}
       </div>
     </div>
@@ -65,7 +65,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "wa
   );
 }
 
-function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string; dist: { hist?: number[]; top?: { value: string | null; n: number }[] } | null; p: ColumnProfile; rawType?: string; issues: ProfileIssue[] }) {
+function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string; dist: { hist?: number[]; top?: { value: string | null; n: number }[]; failed?: boolean } | null; p: ColumnProfile; rawType?: string; issues: ProfileIssue[] }) {
   const numeric = isNumeric(p);
   const setView = useWorkspace((s) => s.setView);
   const setDraft = usePrepDraft((s) => s.set);
@@ -114,7 +114,9 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
         </div>
       )}
       <div className="flex-1 px-4 py-3">
-        {numeric ? (
+        {dist?.failed ? (
+          <p className="text-caption text-body">Arthur couldn&rsquo;t compute this column&rsquo;s distribution. The counts above are still correct.</p>
+        ) : numeric ? (
           <>
             <Histogram bins={dist?.hist ?? null} lo={typeof p.min === "number" ? p.min : Number(p.min)} hi={typeof p.max === "number" ? p.max : Number(p.max)} name={p.name} />
             <div className="mt-1 flex justify-between font-mono text-caption text-body">
