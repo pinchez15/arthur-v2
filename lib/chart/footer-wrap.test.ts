@@ -45,3 +45,16 @@ describe("SVG footer with replacement-pattern characters", () => {
     expect(() => assertWellFormedSvg('<svg width="1"></svg></svg>')).toThrow(/malformed/);
   });
 });
+
+describe("transparent background (PRD §7.8)", () => {
+  it("paints no background under a transparent table or footer, and white otherwise", async () => {
+    const { tableSvg, withFooterSvg } = await import("./export");
+    const cols = [{ key: "a", title: "A", numeric: false }];
+    const white = /<rect[^>]*fill="#ffffff"/;
+    expect(tableSvg("T", cols, [{ a: "x" }], 400, 300)).toMatch(white);
+    expect(tableSvg("T", cols, [{ a: "x" }], 400, 300, 1, true)).not.toMatch(white);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"></svg>';
+    expect(withFooterSvg(svg, ["Source: x"])).toMatch(white);
+    expect(withFooterSvg(svg, ["Source: x"], 1, undefined, true)).not.toMatch(white);
+  });
+});

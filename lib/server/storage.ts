@@ -27,6 +27,26 @@ export interface Storage {
   download(key: string, toFile: string): Promise<void>;
   upload(key: string, fromFile: string): Promise<void>;
   removePrefix(prefix: string): Promise<void>;
+  /** A short-lived link that downloads `key` as `fileName`. */
+  grantDownload(key: string, origin: string, fileName: string): Promise<string>;
+}
+
+const DOWNLOAD_TTL_MS = 15 * 60_000;
+
+export function signDownloadToken(key: string, fileName: string, expires: number): string {
+  const body = `${Buffer.from(key).toString("base64url")}.${Buffer.from(fileName).toString("base64url")}.${expires}`;
+  return `${body}.${createHmac("sha256", tokenSecret()).update(`dl.${body}`).digest("base64url")}`;
+}
+
+export function verifyDownloadToken(token: string): { key: string; fileName: string } | null {
+  const [k, f, exp, sig] = token.split(".");
+  if (!k || !f || !exp || !sig) return null;
+  const expected = createHmac("sha256", tokenSecret()).update(`dl.${k}.${f}.${exp}`).digest("base64url");
+  if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  if (Number(exp) < Date.now()) return null;
+  const key = Buffer.from(k, "base64url").toString();
+  if (!key.startsWith("u/") || key.includes("..")) return null;
+  return { key, fileName: Buffer.from(f, "base64url").toString() };
 }
 
 export class PartSizeError extends Error {
@@ -69,7 +89,7 @@ export function verifyPartToken(token: string): { multipartId: string; part: num
   return { multipartId: mid, part: Number(part), size: Number(size) };
 }
 
-export function fsStorage(root: string): Storage & { writePart(multipartId: string, part: number, body: ReadableStream<Uint8Array> | Buffer, expectedSize?: number): Promise<void> } {
+export function fsStorage(root: string): Storage & { writePart(multipartId: string, part: number, body: ReadableStream<Uint8Array> | Buffer, expectedSize?: number): Promise<void>; pathFor(key: string): string } {
   const obj = (key: string) => {
     const p = path.resolve(root, "objects", key);
     if (!p.startsWith(path.resolve(root, "objects") + path.sep)) throw new Error("bad key");
@@ -136,6 +156,13 @@ export function fsStorage(root: string): Storage & { writePart(multipartId: stri
     },
     async removePrefix(prefix) {
       rmSync(obj(prefix.replace(/\/$/, "")), { recursive: true, force: true });
+    },
+    async grantDownload(key, origin, fileName) {
+      return `${origin}/api/dev-storage?d=${encodeURIComponent(signDownloadToken(key, fileName, Date.now() + DOWNLOAD_TTL_MS))}`;
+    },
+    /** Development only: the path a verified download token points at. */
+    pathFor(key: string) {
+      return obj(key);
     },
   };
 }
@@ -208,18 +235,30 @@ function s3Storage(): Storage {
       return { url: presign({ method: "PUT", url: url(key, `?partNumber=${part}&uploadId=${enc(mid)}`), accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, region: c.region, expires: 900, now: new Date(), headers: { "content-length": String(size) } }) };
     },
     async listParts(key, mid) {
-      const xml = await (await call("GET", url(key, `?uploadId=${enc(mid)}&max-parts=10000`))).text();
-      const nums = tag(xml, "PartNumber");
-      const etags = tag(xml, "ETag");
-      const sizes = tag(xml, "Size");
-      return nums.map((n, i) => ({ part: Number(n), etag: etags[i]!.replaceAll("&quot;", '"'), size: Number(sizes[i]) }));
+      // S3 returns at most 1,000 parts a page: follow NextPartNumberMarker until the list ends.
+      const out: { part: number; etag: string; size: number }[] = [];
+      for (let marker = 0, pages = 0; pages < 20; pages++) {
+        const xml = await (await call("GET", url(key, `?max-parts=1000&part-number-marker=${marker}&uploadId=${enc(mid)}`))).text();
+        const parts = [...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map((m) => m[1]!);
+        for (const p of parts) out.push({ part: Number(tag(p, "PartNumber")[0]), etag: tag(p, "ETag")[0]!.replaceAll("&quot;", '"'), size: Number(tag(p, "Size")[0]) });
+        if (tag(xml, "IsTruncated")[0] !== "true") break;
+        marker = Number(tag(xml, "NextPartNumberMarker")[0]);
+      }
+      return out;
     },
     async completeMultipart(key, mid, parts) {
       const body = `<CompleteMultipartUpload>${[...parts].sort((a, b) => a.part - b.part).map((p) => `<Part><PartNumber>${p.part}</PartNumber><ETag>${p.etag.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
       await call("POST", url(key, `?uploadId=${enc(mid)}`), body, { "content-type": "application/xml" });
     },
     async abortMultipart(key, mid) {
-      await call("DELETE", url(key, `?uploadId=${enc(mid)}`)).catch(() => undefined);
+      // Only "already gone" counts as done; any other failure is thrown so the purge retries.
+      await call("DELETE", url(key, `?uploadId=${enc(mid)}`)).catch((e: Error) => {
+        if (!/\((404)\)|NoSuchUpload/.test(e.message)) throw e;
+      });
+    },
+    async grantDownload(key, _origin, fileName) {
+      const u = url(key, `?response-content-disposition=${enc(`attachment; filename="${fileName.replace(/["\\]/g, "_")}"`)}`);
+      return signed("GET", u, DOWNLOAD_TTL_MS / 1000);
     },
     async download(key, to) {
       const res = await call("GET", url(key));

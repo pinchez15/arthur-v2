@@ -151,15 +151,17 @@ export function wrapFooter(lines: string[], o: { width: number; height?: number;
 /** Pixels the footer adds under the chart (at 1× pixel ratio); the chart is drawn shorter by exactly this much. */
 export const footerHeight = (lines: string[], t = 1) => (lines.length ? Math.round(FOOT(t).pad + lines.length * FOOT(t).line) : 0);
 
-export async function withFooterPng(png: Blob, lines: string[], scale: number, t = 1): Promise<Blob> {
+export async function withFooterPng(png: Blob, lines: string[], scale: number, t = 1, transparent = false): Promise<Blob> {
   if (!lines.length) return png;
   const img = await createImageBitmap(png);
   const f = FOOT(t);
   const h = img.height + footerHeight(lines, t) * scale;
   const canvas = new OffscreenCanvas(img.width, h);
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, img.width, h);
+  if (!transparent) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, img.width, h);
+  }
   ctx.drawImage(img, 0, 0);
   const pad = f.pad * scale;
   ctx.fillStyle = "#e5e5e5";
@@ -174,7 +176,7 @@ export async function withFooterPng(png: Blob, lines: string[], scale: number, t
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Adds footer lines under a rendered SVG by extending its viewport. */
-export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Measure = estimateWidth): string {
+export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Measure = estimateWidth, transparent = false): string {
   if (!lines.length) return svg;
   const m = svg.match(/<svg[^>]*\bwidth="([\d.]+)"[^>]*\bheight="([\d.]+)"/);
   if (!m) return svg;
@@ -196,7 +198,7 @@ export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Meas
     // replacement would be read as a pattern and corrupt the SVG.
     .replace(/(<svg[^>]*\bheight=")([\d.]+)(")/, (_s, a: string, _h, c: string) => `${a}${nh}${c}`)
     .replace(/viewBox="([\d.\-]+) ([\d.\-]+) ([\d.]+) ([\d.]+)"/, (_s, a, b, c) => `viewBox="${a} ${b} ${c} ${nh}"`)
-    .replace(/<\/svg>\s*$/, () => `<rect x="0" y="${h}" width="${w}" height="${nh - h}" fill="#ffffff"/>${foot}</svg>`);
+    .replace(/<\/svg>\s*$/, () => `${transparent ? "" : `<rect x="0" y="${h}" width="${w}" height="${nh - h}" fill="#ffffff"/>`}${foot}</svg>`);
 }
 
 /**
@@ -216,7 +218,7 @@ export function assertWellFormedSvg(svg: string): string {
 
 /** A table chart as SVG (tables are HTML on screen). */
 /** A table chart as SVG at exactly width × height (tables are HTML on screen); rows that don't fit are counted. */
-export function tableSvg(title: string, cols: { key: string; title: string; numeric: boolean }[], rows: Record<string, unknown>[], width: number, height: number, t = 1): string {
+export function tableSvg(title: string, cols: { key: string; title: string; numeric: boolean }[], rows: Record<string, unknown>[], width: number, height: number, t = 1, transparent = false): string {
   const pad = 16 * t;
   const rowH = 26 * t;
   const head = 56 * t;
@@ -239,7 +241,7 @@ export function tableSvg(title: string, cols: { key: string; title: string; nume
     body += `<rect x="${pad}" y="${y + rowH}" width="${width - pad * 2}" height="${t}" fill="#f0f0f0"/>`;
   });
   if (rows.length > shown.length) body += text(pad, head + (shown.length + 1) * rowH + moreH - 4 * t, `+ ${(rows.length - shown.length).toLocaleString()} more rows not shown. Export the data for the full table.`, { color: "#4d4d4d" });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#ffffff"/>${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${transparent ? "" : `<rect width="100%" height="100%" fill="#ffffff"/>`}${body}</svg>`;
 }
 
 export async function svgToPng(svg: string, scale: number): Promise<Blob> {

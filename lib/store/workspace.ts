@@ -3,7 +3,7 @@
 // updatedAt and schedules a save (local: IndexedDB; server: API with optimistic concurrency).
 import { create } from "zustand";
 import type { AuditEntry, Dataset, Project, Step, StoryPoint, Worksheet } from "@/lib/model/schema";
-import { newId } from "@/lib/model/schema";
+import { newId, storySnapshot } from "@/lib/model/schema";
 import { describeStep } from "@/lib/query/pipeline";
 import type { Engine } from "@/lib/engine/engine";
 
@@ -67,6 +67,16 @@ function scheduleSave(get: () => WorkspaceState, set: (s: Partial<WorkspaceState
       set({ save: { status: /conflict/i.test(msg) ? "conflict" : "error", error: msg } });
     }
   }, 400);
+}
+
+/** Save the project now and wait for it, e.g. before dropping data the old manifest still names. */
+export async function saveNow(): Promise<void> {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  const p = useWorkspace.getState().project;
+  if (!p || !saveHandler) return;
+  await saveHandler(p);
+  useWorkspace.setState({ save: { status: "saved", at: Date.now() } });
 }
 
 export const useWorkspace = create<WorkspaceState>((set, get) => ({
@@ -196,7 +206,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const id = newId("pt");
     get().update((p) => {
       const ws = p.worksheets.find((w) => w.id === sp.worksheetId);
-      p.story.push({ id, worksheetId: sp.worksheetId, filters: sp.filters ?? [], title: sp.title ?? ws?.name ?? "Untitled point", text: sp.text ?? "", sourceNote: sp.sourceNote ?? "", caveats: sp.caveats ?? "" });
+      p.story.push({ id, worksheetId: sp.worksheetId, filters: [], title: sp.title ?? ws?.name ?? "Untitled point", text: sp.text ?? "", sourceNote: sp.sourceNote ?? "", caveats: sp.caveats ?? "", snapshot: storySnapshot(p, sp.worksheetId) });
     });
     return id;
   },

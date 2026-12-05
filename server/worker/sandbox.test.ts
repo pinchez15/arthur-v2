@@ -97,8 +97,10 @@ describe("sandboxed query execution", () => {
     const r = await run(bomb, { limits: { memoryMb: 128, deadlineMs: 30000 } });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.kind).not.toBe("refused");
-      expect(r.reason).toMatch(/memory|Out of Memory|allocat|too large|exceeds/i);
+      // Stopped by a memory control: DuckDB's own limit ("error" with its OOM text) or an external
+      // SIGKILL ("killed"). A refusal, a timeout or a generic crash does not pass.
+      expect(["error", "killed"]).toContain(r.kind);
+      if (r.kind === "error") expect(r.reason).toMatch(/Out of Memory|memory limit|could not allocate/i);
     }
   });
 
@@ -113,6 +115,27 @@ describe("sandboxed query execution", () => {
     if (r.ok) {
       expect(r.rows).toEqual(n.rows);
       expect(r.columns).toEqual(n.columns);
+    }
+  });
+
+  it("the startup boundary check fails a wrapper that contains nothing", async () => {
+    const { checkSandboxBoundary } = await import("./sandbox");
+    const passThrough = path.join(jobDir, "pass-through.sh");
+    writeFileSync(passThrough, '#!/bin/sh\nexec "$@"\n', { mode: 0o755 });
+    const problems = await checkSandboxBoundary({ wrapper: passThrough, jobDir });
+    expect(problems.some((p) => /allocate/.test(p))).toBe(true);
+    expect(problems.some((p) => /outside its job directory/.test(p))).toBe(true);
+    expect(await checkSandboxBoundary({ wrapper: "", jobDir })).toEqual(["SANDBOX_WRAPPER is not set"]);
+  }, 60_000);
+
+  it("a production worker can't opt out of the wrapper", async () => {
+    const { requiresWrapper } = await import("./sandbox");
+    const env = { ...process.env };
+    try {
+      Object.assign(process.env, { NODE_ENV: "production", ARTHUR_ALLOW_UNWRAPPED_SANDBOX: "1" });
+      expect(requiresWrapper()).toBe(true);
+    } finally {
+      process.env = env;
     }
   });
 

@@ -11,7 +11,8 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/lib/store/workspace";
 import { formatOf } from "@/lib/engine/ingest";
-import { COMMON_NULLS, detectNullMarkers, importLocalFile } from "@/lib/client/import";
+import { COMMON_NULLS, ContentChangedError, detectNullMarkers, discardStaged, importLocalFile, type Staged } from "@/lib/client/import";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { friendlyError } from "@/lib/client/use-query";
 import type { ColumnType, ImportOptions } from "@/lib/model/schema";
 import type { QueryResult } from "@/lib/engine/result";
@@ -146,23 +147,51 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
     return () => clearInterval(t);
   }, [importing]);
 
-  const doImport = async () => {
+  const [staged, setStaged] = useState<Staged | null>(null);
+  const backOut = () => {
+    if (staged) void discardStaged(staged);
+    setStaged(null);
+  };
+  const doImport = async (accept?: Staged) => {
     if (!file) return;
     if (onServerContinue) return onServerContinue({ file, options: opts, name: name.trim() || file.name });
+    setStaged(null);
     setImporting({ started: Date.now() });
     try {
-      const { datasetId, contentChanged } = await importLocalFile(file, opts, { name: name.trim() || file.name, stored: store, replaceSourceId: relink?.id });
+      const { datasetId, contentChanged } = await importLocalFile(file, opts, { name: name.trim() || file.name, stored: store, replaceSourceId: relink?.id, accept });
       // The profile that opens next is the confirmation; a toast would cover it.
       if (relink && contentChanged)
         toast.warning(`Relinked ${relink.name}, but this file's contents differ from the original. Your steps and charts now use the new data; check the profile and your charts.`, { duration: 10_000 });
       else if (relink) toast.success(`Relinked ${relink.name}: the same file as before`);
       setView({ kind: "data", datasetId, tab: "profile" });
     } catch (e) {
-      toast.error(friendlyError(e), { duration: 8000 });
+      // A different file with the same columns: ask before the steps and charts switch to it.
+      if (e instanceof ContentChangedError) setStaged(e.staged);
+      else toast.error(friendlyError(e), { duration: 8000 });
     } finally {
       setImporting(null);
     }
   };
+  const changedDialog = relink && (
+    <Dialog open={!!staged} onOpenChange={(o) => !o && backOut()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Use a different file for {relink.name}?</DialogTitle>
+          <DialogDescription>
+            {file?.name} has the columns your steps and charts need, but its contents aren&rsquo;t the same as {relink.fileName}. If you continue, every cleaning step and chart that uses {relink.name} will show this file&rsquo;s data. Story points keep the version they were saved with and say the data changed.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" onClick={backOut}>
+            Choose another file
+          </Button>
+          <Button variant="primary" onClick={() => staged && void doImport(staged)}>
+            Use this file
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 
   const setType = (col: string, t: string) =>
     setOpts((o) => {
@@ -214,6 +243,7 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
 
   return (
     <div className="flex h-full flex-col">
+      {changedDialog}
       <div className="flex items-center gap-3 border-b border-hairline bg-canvas px-6 py-3">
         <FileUp className="size-4 text-body" />
         <div className="min-w-0 flex-1">
@@ -225,7 +255,7 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
         <Button variant="ghost" size="sm" onClick={() => (setFile(null), setPreview(null))} disabled={!!importing}>
           <X /> Choose another file
         </Button>
-        <Button variant="primary" size="sm" onClick={doImport} disabled={!preview || previewFor !== settingsKey || !!previewError || !!importing} title={previewFor !== settingsKey ? "Updating the preview…" : undefined}>
+        <Button variant="primary" size="sm" onClick={() => void doImport()} disabled={!preview || previewFor !== settingsKey || !!previewError || !!importing} title={previewFor !== settingsKey ? "Updating the preview…" : undefined}>
           {importing ? <Loader2 className="animate-spin" /> : null}
           {importing ? `Importing… ${elapsed}s` : relink ? "Relink" : server ? "Review upload" : "Import"}
         </Button>

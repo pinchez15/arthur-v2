@@ -11,7 +11,7 @@ import { loadServerProject } from "@/lib/client/server";
 import { formatBytes } from "@/lib/utils";
 import type { ReviewedFile } from "./add-data-view";
 
-type Phase = { kind: "planning" } | { kind: "consent"; file: File; destination: string; retentionDays: number; quotaLeft: number; maxBytes: number } | { kind: "uploading"; file: File; plan: UploadPlan; sent: number } | { kind: "processing"; file: File; status: string };
+type Phase = { kind: "planning" } | { kind: "consent"; file: File; destination: string; retentionDays: number; quotaLeft: number; maxBytes: number; resuming: boolean } | { kind: "uploading"; file: File; plan: UploadPlan; sent: number } | { kind: "processing"; file: File; status: string };
 
 /** Consent, upload and server processing for a file the student has already previewed and configured. */
 export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onBack: () => void }) {
@@ -102,10 +102,16 @@ export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onB
               <dt className="text-body">Space it uses</dt>
               <dd className="text-ink">
                 About <span className="tabular font-mono text-caption">{formatBytes(phase.file.size * 2)}</span>: the file plus the processed copy Arthur queries.{" "}
-                <span className="tabular font-mono text-caption">{formatBytes(phase.quotaLeft)}</span> left.
+                {phase.resuming ? (
+                  "Already set aside: this continues the upload you started."
+                ) : (
+                  <>
+                    <span className="tabular font-mono text-caption">{formatBytes(phase.quotaLeft)}</span> left.
+                  </>
+                )}
               </dd>
             </dl>
-            {phase.file.size * 2 > phase.quotaLeft || phase.file.size > phase.maxBytes ? (
+            {(!phase.resuming && phase.file.size * 2 > phase.quotaLeft) || phase.file.size > phase.maxBytes ? (
               <p className="mx-6 mb-5 rounded-md bg-error-soft/50 p-3 text-body-sm text-error-deep">
                 {phase.file.size > phase.maxBytes ? "This file is larger than server projects accept." : "This file and its processed copy need more than your remaining space."} Delete an older server project or use a local project.
               </p>
@@ -120,7 +126,7 @@ export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onB
                 Back to the preview
               </Button>
               <Button variant="primary" disabled={!agreed} onClick={upload}>
-                <Cloud /> Upload {formatBytes(phase.file.size)}
+                <Cloud /> {phase.resuming ? "Resume upload" : `Upload ${formatBytes(phase.file.size)}`}
               </Button>
             </div>
           </motion.section>

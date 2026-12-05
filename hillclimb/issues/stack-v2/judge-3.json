@@ -1,0 +1,101 @@
+{
+  "score": 57,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 6,
+      "note": "The solo two-mode architecture follows §7.1–§7.2 and §9, but P0 recovery and export still have gaps, and the chosen Inngest path is unwired."
+    },
+    {
+      "id": "C2",
+      "score": 5,
+      "note": "Worker routing, timestamp precision, and storage ownership improved. Resume near quota, multipart cleanup, and crash recovery still fail at identifiable boundaries."
+    },
+    {
+      "id": "C3",
+      "score": 7,
+      "note": "The signed-out offline path and pre-upload consent are covered, and the prior Data API grant issue is addressed in code. Hosted bucket isolation and complete deletion remain unverified."
+    },
+    {
+      "id": "C4",
+      "score": 4,
+      "note": "Preparation retains undo history, but story points can drift and exports can recompute instead of using the displayed result."
+    },
+    {
+      "id": "C5",
+      "score": 7,
+      "note": "Chart recommendations give reasons, methods expose aggregation and missing values, and SQL remains inspectable. The cited browser tests stop short of the first-chart learner gate."
+    },
+    {
+      "id": "C6",
+      "score": 4,
+      "note": "The 1 GB browser run is useful evidence. Hosted resume remains unverified, and server concurrency, staging, and project storage lack enforced bounds."
+    },
+    {
+      "id": "C7",
+      "score": 6,
+      "note": "The shared DuckDB compiler and studio defaults fit. Custom multipart signing adds maintenance, and HTTP wake plus polling diverges from the recorded architecture decision."
+    },
+    {
+      "id": "C8",
+      "score": 7,
+      "note": "The repository supplies targeted regression tests and a reproducible Chrome benchmark. The deployed isolation, hosted upload, and saved-chart reproduction gates lack passing evidence."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "Production does not enforce the promised OS isolation and resource controls.",
+      "evidence": "The launcher checks only that a wrapper command is present, allows a production override, and kills the immediate child. The worker startup check only loads modules. There is no checked-in job filesystem policy or process-tree cgroup enforcement. The revised memory assertion can pass on a generic crash because the launcher appends a memory hint to that error. Ingest dispatch also falls back to the web process when no wake URL is configured. [Sandbox launcher](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.ts:58) · [Worker check](/Users/natepinches/dev/arthur.v2/server/worker/run.ts:8) · [Memory test](/Users/natepinches/dev/arthur.v2/server/worker/sandbox.test.ts:88) · [Ingest dispatch](/Users/natepinches/dev/arthur.v2/lib/server/dispatch.ts:6)",
+      "prd_ref": "§7.3, §9 and rubric security"
+    },
+    {
+      "defect": "Deletion and retention can leave parts behind or allow a late result.",
+      "evidence": "The S3 adapter suppresses multipart abort failures, and the purge worker tries aborts only on its first sweep. It settles after 11 minutes even though ingest can run for 30 minutes before uploading an artifact. Queries check project ownership before staging and return without rechecking that the project still exists. The purge test writes a synthetic late file and sweeps it immediately, leaving these active-job races untested. [S3 abort](/Users/natepinches/dev/arthur.v2/lib/server/storage.ts:221) · [Ingest and purge](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:78) · [Query return](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:286) · [Purge test](/Users/natepinches/dev/arthur.v2/lib/server/flow.test.ts:199)",
+      "prd_ref": "§7.1, §7.2, §9"
+    },
+    {
+      "defect": "Multipart resume can fail for an upload Arthur already accepted.",
+      "evidence": "After an interruption, the consent UI blocks resume if free quota cannot cover a second reservation. The server could reuse the existing reservation, but the UI never reaches that branch. The client also merges stale local completion markers into the storage list, so a part missing from storage can be skipped on every retry. The resume test calls the service directly with a one-part filesystem fixture. [Consent gate](/Users/natepinches/dev/arthur.v2/components/workspace/server-upload.tsx:108) · [Resume service](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:124) · [Client reconciliation](/Users/natepinches/dev/arthur.v2/lib/client/upload.ts:47) · [Resume test](/Users/natepinches/dev/arthur.v2/lib/server/flow.test.ts:129)",
+      "prd_ref": "§7.2, §9 and the issue’s 1 GB+ resume requirement"
+    },
+    {
+      "defect": "Server quotas do not bound what a project can store or what concurrent jobs can consume.",
+      "evidence": "Reservations are account-wide. Ingest uploads the derived database before checking its actual size and then records usage without enforcing a ceiling. Queries check daily usage before work and charge afterward, so concurrent requests can pass the same check. Cold queries stage every ready source before the sandbox deadline starts, and the HTTP worker has no query admission limit. [Quota reservation](/Users/natepinches/dev/arthur.v2/lib/server/service.ts:144) · [Derived publication](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:82) · [Query staging and accounting](/Users/natepinches/dev/arthur.v2/lib/server/worker.ts:256) · [Worker query handler](/Users/natepinches/dev/arthur.v2/server/worker/run.ts:71)",
+      "prd_ref": "§7.2, §9 and rubric security"
+    },
+    {
+      "defect": "Saved story points and exported charts can show different values from the saved or displayed view.",
+      "evidence": "An empty saved filter list falls back to the worksheet’s current filters, and the story’s Add menu never captures the worksheet’s current filters. Even with saved filters, the point uses live worksheet encodings, calculations, and data. Export independently compiles the worksheet and reruns the query on a cache miss. The shared converters improve timestamp parity without covering these state changes. [Story Add menu](/Users/natepinches/dev/arthur.v2/components/workspace/story-view.tsx:37) · [Story rendering](/Users/natepinches/dev/arthur.v2/components/workspace/story-view.tsx:105) · [Export rendering](/Users/natepinches/dev/arthur.v2/components/workspace/export-view.tsx:46) · [Cache fallback](/Users/natepinches/dev/arthur.v2/lib/client/use-query.ts:85)",
+      "prd_ref": "§7.7, §7.8, §10, §11"
+    },
+    {
+      "defect": "A crash during relink can put new data behind the old source revision.",
+      "evidence": "Schema staging protects against the tested mismatch. For a compatible file, the code swaps and checkpoints the live table before hashing the replacement and scheduling the manifest save. A crash in that window leaves the old manifest pointing at the replacement table. Reopen checks the table name and therefore accepts it. [Relink order](/Users/natepinches/dev/arthur.v2/lib/client/import.ts:44) · [Table swap](/Users/natepinches/dev/arthur.v2/lib/engine/browser/duckdb.ts:183) · [Manifest save](/Users/natepinches/dev/arthur.v2/lib/store/workspace.ts:56) · [Reopen check](/Users/natepinches/dev/arthur.v2/components/workspace/workspace.tsx:52)",
+      "prd_ref": "§7.1, §8, §9, §11"
+    },
+    {
+      "defect": "The export UI exposes a broken server data download and omits transparent chart export.",
+      "evidence": "Server CSV and Parquet buttons call a route that is absent from the API tree. Chart export passes no background setting to the renderer, whose theme fixes the background to the canvas color. [Server download handler](/Users/natepinches/dev/arthur.v2/components/workspace/export-view.tsx:206) · [Chart renderer](/Users/natepinches/dev/arthur.v2/lib/chart/render.ts:59) · [Chart theme](/Users/natepinches/dev/arthur.v2/lib/chart/theme.ts:17)",
+      "prd_ref": "§7.8"
+    }
+  ],
+  "improvements": [
+    "Ship a worker image that enforces a networkless, non-root sandbox with explicit read-only inputs and process-tree CPU, memory, PID, scratch, and deadline limits. Fail startup when these controls are unavailable, and verify each with an independent sentinel test on Linux.",
+    "Make multipart completion and purge durable and idempotent. Retry aborts until confirmed, fence publication and failure by attempt, cancel or recheck active queries at deletion, and test real races during upload, ingest, and query.",
+    "Apply per-project limits and atomic job admission before staging. Account for actual derivative bytes before publication, cap worker cache and scratch, and make ingest use the dedicated worker in hosted deployments.",
+    "Make resume preflight recognize an existing reservation. Trust storage for completed parts, verify exact lengths and file identity, and test interruption and reload on hosted Supabase with two accounts and a file over 1 GiB. Paginate ListParts before supporting more than 1,000 parts. [Amazon S3 ListParts](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListParts.html) · [Supabase S3 compatibility](https://supabase.com/docs/guides/storage/s3/compatibility)",
+    "Persist immutable worksheet, filter, calculation, and source revisions for saved story states. Render and fingerprint exports from the displayed result, then test an empty saved filter set, worksheet edits, and cache eviction on both compute paths. Complete transparent image and server table export.",
+    "Relink into a new versioned table and publish the manifest reference only after identity and schema checks. Test a crash between database checkpoint and manifest save, and ask for confirmation before adopting changed content.",
+    "Wire Inngest Connect or explicitly revise the stack decision. Record a pilot instance and region, then price storage, staging egress, scratch disk, idle capacity, and occupied query time."
+  ],
+  "rival_does_better": [
+    "Specifies the pilot host and region, job filesystem policy, process-tree limits, and independent deployed isolation tests. It also distinguishes occupied worker cost from effective query-hour cost.",
+    "Defines one typed result contract through both adapters, pins story points to input revisions, and ties exports to the chart result fingerprint.",
+    "Calls for a hosted two-account test, a real interrupted 1 GiB+ upload, and separate checks for deep grid latency, offline reopen, and quota recovery."
+  ],
+  "verdict": "revise",
+  "summary": "Round three materially improves the implementation. The prior Data API ownership defect is addressed in repository code, the cited timestamp precision issue has targeted tests, and the offline shell plus recorded 1 GB Chrome run advance the local path. Hosted Supabase verification, the Linux sandbox run, and a live 1 GiB+ upload are launch gates. Sandbox enforcement, deletion races, resume near quota, and saved-state drift require code changes before those gates can pass. Inngest Connect is an open implementation item under the chosen architecture. I reviewed commit 7558b38 and inspected the tests and benchmark records without rerunning suites that write to disk or Postgres. The session’s approval policy denied CappaWork brain access.",
+  "computed_score": 57,
+  "model": "gpt-6.2-sol",
+  "seconds": 181
+}

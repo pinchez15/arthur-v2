@@ -226,8 +226,44 @@ export const StoryPoint = z.object({
   text: z.string().default(""),
   sourceNote: z.string().default(""),
   caveats: z.string().default(""),
+  /**
+   * The chart exactly as it was when the point was saved (PRD §7.7): the worksheet (encodings,
+   * filters, formatting) and every dataset's steps and calculated fields. The point renders from
+   * this, not from the live sheet. Source versions record which data it was drawn from.
+   */
+  snapshot: z
+    .object({
+      at: z.number(),
+      worksheet: Worksheet,
+      datasets: z.array(Dataset),
+      sources: z.array(z.object({ id: z.string(), version: z.number(), sha256: z.string().optional() })),
+    })
+    .optional(),
 });
 export type StoryPoint = z.infer<typeof StoryPoint>;
+export type StorySnapshot = NonNullable<StoryPoint["snapshot"]>;
+
+/** The state a story point pins: the worksheet, all datasets (a sheet may build on joins), source versions. */
+export function storySnapshot(p: { worksheets: Worksheet[]; datasets: Dataset[]; sources: Source[] }, worksheetId: string): StorySnapshot | undefined {
+  const w = p.worksheets.find((x) => x.id === worksheetId);
+  if (!w) return undefined;
+  return structuredClone({ at: Date.now(), worksheet: w, datasets: p.datasets, sources: p.sources.map((s) => ({ id: s.id, version: s.version, sha256: s.sha256 })) });
+}
+
+/** What changed since a point was saved: the sheet or its preparation, and/or the data behind it. */
+export function storyDrift(p: { worksheets: Worksheet[]; datasets: Dataset[]; sources: Source[] }, snap: StorySnapshot): { sheet: boolean; data: boolean } {
+  const w = p.worksheets.find((x) => x.id === snap.worksheet.id);
+  const shape = (x: Worksheet) => JSON.stringify({ ...x, name: undefined, notes: undefined, updatedAt: undefined });
+  const prep = (ds: Dataset[]) => JSON.stringify(ds.map((d) => [d.id, d.base, d.steps.slice(0, d.cursor), d.calcFields]));
+  const sheet = !w || shape(w) !== shape(snap.worksheet) || prep(p.datasets) !== prep(snap.datasets);
+  const data = snap.sources.some((s) => {
+    const live = p.sources.find((x) => x.id === s.id);
+    if (!live) return true;
+    // Same content relinked keeps the point's numbers; compare content where both have a hash.
+    return s.sha256 && live.sha256 ? s.sha256 !== live.sha256 : live.version !== s.version;
+  });
+  return { sheet, data };
+}
 
 export const ExportRecord = z.object({
   id: z.string(),
@@ -236,6 +272,8 @@ export const ExportRecord = z.object({
   format: z.enum(["png", "svg"]),
   /** Hash of worksheet definition + source versions at export time; differs => stale. */
   fingerprint: z.string(),
+  /** Hash of the exact values the image was drawn from (the displayed result snapshot). */
+  resultHash: z.string().optional(),
   fileName: z.string(),
 });
 export type ExportRecord = z.infer<typeof ExportRecord>;

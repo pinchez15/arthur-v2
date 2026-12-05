@@ -2,7 +2,9 @@
 // expiring URLs, the same shape as presigned S3 part URLs in production. Disabled when S3 is configured.
 import { NextResponse } from "next/server";
 import path from "node:path";
-import { fsStorage, PartSizeError, verifyPartToken } from "@/lib/server/storage";
+import { createReadStream, statSync } from "node:fs";
+import { Readable } from "node:stream";
+import { fsStorage, PartSizeError, verifyDownloadToken, verifyPartToken } from "@/lib/server/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -18,4 +20,21 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "This upload is no longer open." }, { status: 410 });
   }
   return new NextResponse(null, { status: 200, headers: { etag: `"${grant.part}"` } });
+}
+
+/** Downloads at a signed, expiring link: the development stand-in for a presigned S3 GET. */
+export async function GET(req: Request) {
+  if (process.env.S3_ENDPOINT) return NextResponse.json({ error: "Not available" }, { status: 404 });
+  const grant = verifyDownloadToken(new URL(req.url).searchParams.get("d") ?? "");
+  if (!grant) return NextResponse.json({ error: "This download link expired. Export again." }, { status: 403 });
+  const file = fsStorage(path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_FS_STORAGE ?? ".data/storage")).pathFor(grant.key);
+  let size: number;
+  try {
+    size = statSync(file).size;
+  } catch {
+    return NextResponse.json({ error: "This export is no longer available. Export again." }, { status: 410 });
+  }
+  return new NextResponse(Readable.toWeb(createReadStream(file)) as ReadableStream, {
+    headers: { "content-type": "application/octet-stream", "content-length": String(size), "content-disposition": `attachment; filename="${grant.fileName.replace(/["\\]/g, "_")}"` },
+  });
 }

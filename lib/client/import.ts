@@ -2,7 +2,7 @@
 // Adds a file to the open project as a new source + dataset (local mode). PRD §7.2.
 import type { Column, ImportOptions, Source } from "@/lib/model/schema";
 import { newId } from "@/lib/model/schema";
-import { useWorkspace } from "@/lib/store/workspace";
+import { saveNow, useWorkspace } from "@/lib/store/workspace";
 import { fileKey } from "@/lib/client/upload";
 
 /**
@@ -21,35 +21,60 @@ export function tableNameFor(sourceId: string) {
   return `src_${sourceId.replace(/^src_/, "")}`;
 }
 
-export async function importLocalFile(file: File, options: ImportOptions, opts: { name?: string; stored?: boolean; replaceSourceId?: string } = {}): Promise<{ sourceId: string; datasetId: string; contentChanged?: boolean }> {
+/** A relink file whose contents differ from the original's: the student confirms before it's adopted. */
+export class ContentChangedError extends Error {
+  /** The checked import, kept so confirming doesn't read the file again; drop it if the student backs out. */
+  constructor(name: string, readonly staged: Staged) {
+    super(`This file has the same columns as ${name}, but different contents.`);
+  }
+}
+
+export interface Staged {
+  table: string;
+  columns: Column[];
+  rowCount: number;
+}
+
+/** Drops a relink import the student decided not to use. */
+export async function discardStaged(staged: Staged) {
+  await useWorkspace.getState().engine?.dropTable?.(staged.table).catch(() => {});
+}
+
+export async function importLocalFile(file: File, options: ImportOptions, opts: { name?: string; stored?: boolean; replaceSourceId?: string; accept?: Staged } = {}): Promise<{ sourceId: string; datasetId: string; contentChanged?: boolean }> {
   const ws = useWorkspace.getState();
   const engine = ws.engine;
   if (!engine?.importFile) throw new Error("The data engine isn't ready yet.");
   const existing = opts.replaceSourceId ? ws.project?.sources.find((s) => s.id === opts.replaceSourceId) : undefined;
   const sourceId = existing?.id ?? newId("src");
-  const table = existing?.table ?? tableNameFor(sourceId);
-  if (opts.stored !== false) await ensureRoom(file.size);
-  // A relink lands in a staging table first. The old data is replaced only if the new file has
-  // every column the steps and charts use, with the same types; otherwise nothing changes.
-  const target = existing ? `${table}__relink` : table;
-  let imported: { columns: Column[]; rowCount: number };
-  try {
-    imported = await engine.importFile(file, target, options, { temp: opts.stored === false });
-  } catch (e) {
-    if (!isQuotaError(e)) throw e;
-    await engine.dropTable?.(target).catch(() => {});
-    throw new Error(OUT_OF_ROOM);
-  }
-  const { columns, rowCount } = imported;
-  if (existing) {
-    const problem = relinkProblem(existing.columns, columns);
-    if (problem || !engine.replaceTable) {
-      await engine.dropTable?.(target).catch(() => {});
-      throw new Error(problem ?? "This engine can't replace a source.");
-    }
-    await engine.replaceTable(target, table);
-  }
   const hash = await sha256(file).catch(() => undefined);
+  const contentChanged = !!existing?.sha256 && !!hash && existing.sha256 !== hash;
+  if (opts.stored !== false && !opts.accept) await ensureRoom(file.size);
+  // A relink goes into a new versioned table. The manifest switches to it only after the schema
+  // check passes and the save completes; the old table is dropped last. A crash at any point
+  // leaves the saved manifest naming a table that holds its own data (the other one is an orphan,
+  // dropped on the next open).
+  const table = opts.accept?.table ?? (existing ? `${tableNameFor(sourceId)}_v${existing.version + 1}_${Math.random().toString(36).slice(2, 6)}` : tableNameFor(sourceId));
+  let imported: { columns: Column[]; rowCount: number };
+  if (opts.accept) imported = opts.accept;
+  else
+    try {
+      imported = await engine.importFile(file, table, options, { temp: opts.stored === false });
+    } catch (e) {
+      if (!isQuotaError(e)) throw e;
+      await engine.dropTable?.(table).catch(() => {});
+      throw new Error(OUT_OF_ROOM);
+    }
+  const { columns, rowCount } = imported;
+  if (existing && !opts.accept) {
+    // The columns first: a file missing what the steps and charts use is refused outright.
+    const problem = relinkProblem(existing.columns, columns);
+    if (problem) {
+      await engine.dropTable?.(table).catch(() => {});
+      throw new Error(problem);
+    }
+    // Then identity: different contents wait for the student's go-ahead, with the import kept.
+    if (contentChanged) throw new ContentChangedError(existing.fileName, { table, columns, rowCount });
+  }
   let datasetId = ws.project?.datasets.find((d) => d.base.kind === "source" && d.base.sourceId === sourceId)?.id ?? newId("ds");
   ws.update(
     (p) => {
@@ -72,7 +97,7 @@ export async function importLocalFile(file: File, options: ImportOptions, opts: 
       const i = p.sources.findIndex((s) => s.id === sourceId);
       if (i >= 0) {
         // Relink/re-import: same source id, new version. Steps and charts keep pointing at it (PRD §7.1).
-        if (existing && existing.sha256 && hash && existing.sha256 !== hash) src.name = existing.name;
+        src.name = existing?.name ?? src.name;
         p.sources[i] = src;
       } else p.sources.push(src);
       if (!p.datasets.some((d) => d.id === datasetId)) {
@@ -82,9 +107,12 @@ export async function importLocalFile(file: File, options: ImportOptions, opts: 
     },
     { audit: { datasetId, action: existing ? "relink" : "import", op: "import", summary: `${existing ? "Re-imported" : "Imported"} ${file.name} (${rowCount.toLocaleString()} rows, ${columns.length} columns)`, rowsBefore: null, rowsAfter: rowCount, reversible: false } },
   );
+  if (existing) {
+    // The saved manifest must name the new table before the old one goes.
+    await saveNow();
+    if (existing.table !== table) await engine.dropTable?.(existing.table).catch(() => {});
+  }
   ws.bumpData();
-  // Same columns, different content: the steps and charts now run on the new data, and the student should know.
-  const contentChanged = !!existing?.sha256 && !!hash && existing.sha256 !== hash;
   return { sourceId, datasetId, contentChanged };
 }
 

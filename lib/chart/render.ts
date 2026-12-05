@@ -26,7 +26,7 @@ export interface Built {
 }
 
 /** Final Vega-Lite spec + data for a compiled worksheet. */
-export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<string, unknown>[], opts: { width?: number; height?: number; forExport?: boolean; textScale?: number } = {}): Promise<Built> {
+export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<string, unknown>[], opts: { width?: number; height?: number; forExport?: boolean; textScale?: number; transparent?: boolean } = {}): Promise<Built> {
   const spec: Record<string, unknown> = structuredClone(q.spec);
   const fmt = d3Format(w.format.numberFormat);
   let data = values;
@@ -59,7 +59,7 @@ export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<stri
   if (opts.width) spec.width = opts.width;
   if (opts.height) spec.height = opts.height;
   if (opts.forExport) spec.autosize = { type: "fit", contains: "padding" };
-  spec.config = vegaConfig({ palette: w.format.palette, forExport: opts.forExport, textScale: opts.textScale });
+  spec.config = vegaConfig({ palette: w.format.palette, forExport: opts.forExport, textScale: opts.textScale, transparent: opts.transparent });
   if (w.format.color && (w.chart === "bar" || w.chart === "line" || w.chart === "area" || w.chart === "histogram" || w.chart === "scatter")) {
     const c = spec.config as Record<string, Record<string, unknown>>;
     c.bar!.fill = w.format.color;

@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { useWorkspace } from "@/lib/store/workspace";
-import { snapshotQuery } from "@/lib/client/use-query";
+import { resultHash, snapshotQuery } from "@/lib/client/use-query";
 import { compileChart, MAX_MARKS, methodLine } from "@/lib/query/chart";
 import { compileDataset } from "@/lib/query/pipeline";
 import { rowsToObjects } from "@/lib/engine/result";
@@ -23,7 +23,7 @@ import { dbNameFor } from "@/lib/store/local";
 import { newId, type Project, type Worksheet } from "@/lib/model/schema";
 import { friendlyError } from "@/lib/client/use-query";
 import { CHART_ICON } from "./sheet/chart-icons";
-import { cn } from "@/lib/utils";
+import { cn, formatCount } from "@/lib/utils";
 
 function download(blob: Blob, name: string) {
   const a = document.createElement("a");
@@ -35,21 +35,24 @@ function download(blob: Blob, name: string) {
 
 interface Rendered {
   blob: Blob;
+  /** Which numbers the image shows: the hash of the result snapshot it was drawn from. */
+  resultHash: string;
   /** Everything printed in the image, as text: the readable and accessible version of the preview. */
   text: { title: string; subtitle: string[]; x?: string; y?: string; color?: string; footer: string[] };
 }
 
-async function renderOne(project: Project, w: Worksheet, opts: { format: "png" | "svg"; size: SizeId; scale: number; source: string; method: boolean }): Promise<Blob> {
-  return (await renderWithText(project, w, opts)).blob;
+async function renderOne(project: Project, w: Worksheet, opts: { format: "png" | "svg"; size: SizeId; scale: number; source: string; method: boolean; transparent: boolean }): Promise<Rendered> {
+  return renderWithText(project, w, opts);
 }
 
-async function renderWithText(project: Project, w: Worksheet, opts: { format: "png" | "svg"; size: SizeId; scale: number; source: string; method: boolean }): Promise<Rendered> {
+async function renderWithText(project: Project, w: Worksheet, opts: { format: "png" | "svg"; size: SizeId; scale: number; source: string; method: boolean; transparent: boolean }): Promise<Rendered> {
   const engine = useWorkspace.getState().engine!;
   const ds = project.datasets.find((d) => d.id === w.datasetId)!;
   const compiled = await compileDataset(project, w.datasetId, { describe: engine.describe });
   const q = compileChart({ worksheet: w, datasetSql: compiled.sql, columns: compiled.columns, calcFields: ds.calcFields });
   // The snapshot the sheet displayed (same SQL, same data version), so the export draws exactly what the student saw.
   const values = rowsToObjects(await snapshotQuery(q.sql)).slice(0, MAX_MARKS);
+  const hash = resultHash(values);
   const { width, height } = SIZES[opts.size];
   const t = textScale(width);
   const measure = await canvasMeasure();
@@ -58,16 +61,16 @@ async function renderWithText(project: Project, w: Worksheet, opts: { format: "p
   const subtitle = [w.format.subtitle, methodLine(q.labels, values)].filter(Boolean) as string[];
   const text: Rendered["text"] = { title: q.labels.title, subtitle, footer: lines };
   if (w.chart === "table") {
-    const svg = assertWellFormedSvg(withFooterSvg(tableSvg(q.labels.title, q.spec.columns as never, values, width, chartH, t), lines, t, measure));
-    return { blob: opts.format === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : await svgToPng(svg, opts.scale), text };
+    const svg = assertWellFormedSvg(withFooterSvg(tableSvg(q.labels.title, q.spec.columns as never, values, width, chartH, t, opts.transparent), lines, t, measure, opts.transparent));
+    return { blob: opts.format === "svg" ? new Blob([svg], { type: "image/svg+xml" }) : await svgToPng(svg, opts.scale), text, resultHash: hash };
   }
   Object.assign(text, { x: q.labels.xTitle || undefined, y: q.labels.yTitle || undefined, color: q.labels.colorTitle });
   // autosize "fit" includes padding, axes and title, so the image is exactly width × height.
-  const spec = await buildSpec(q, w, values, { width, height: chartH, forExport: true, textScale: t });
+  const spec = await buildSpec(q, w, values, { width, height: chartH, forExport: true, textScale: t, transparent: opts.transparent });
   spec.spec.title = { text: q.labels.title, subtitle };
   const blob = await exportChart(spec, opts.format, opts.scale);
-  if (opts.format === "png") return { blob: await withFooterPng(blob, lines, opts.scale, t), text };
-  return { blob: new Blob([assertWellFormedSvg(withFooterSvg(await blob.text(), lines, t, measure))], { type: "image/svg+xml" }), text };
+  if (opts.format === "png") return { blob: await withFooterPng(blob, lines, opts.scale, t, opts.transparent), text, resultHash: hash };
+  return { blob: new Blob([assertWellFormedSvg(withFooterSvg(await blob.text(), lines, t, measure, opts.transparent))], { type: "image/svg+xml" }), text, resultHash: hash };
 }
 
 const fmtDims = (d: { width: number; height: number }, format: "png" | "svg", scale: number) =>
@@ -114,13 +117,15 @@ export function ExportView() {
   const [scale, setScale] = useState(2);
   const [source, setSource] = useState("");
   const [method, setMethod] = useState(true);
+  const [background, setBackground] = useState<"white" | "transparent">("white");
+  const transparent = background === "transparent";
   const [busy, setBusy] = useState<string | null>(null);
   const [includeData, setIncludeData] = useState(true);
   const dataVersion = useWorkspace((s) => s.dataVersion);
 
   // Live preview of the first selected chart, rendered by the same path as the download.
   const previewId = project.worksheets.find((w) => selected.has(w.id))?.id;
-  const previewKey = previewId ? JSON.stringify([previewId, format, size, source, method, dataVersion, fingerprint(project, project.worksheets.find((w) => w.id === previewId)!)]) : null;
+  const previewKey = previewId ? JSON.stringify([previewId, format, size, source, method, background, dataVersion, fingerprint(project, project.worksheets.find((w) => w.id === previewId)!)]) : null;
   const [preview, setPreview] = useState<{ key: string; url: string; text: Rendered["text"]; size: SizeId; format: "png" | "svg" } | { key: string; error: string } | null>(null);
   const [enlarged, setEnlarged] = useState(false);
   const enlargeRef = useRef<HTMLButtonElement>(null);
@@ -133,7 +138,7 @@ export function ExportView() {
         const w = useWorkspace.getState().project!.worksheets.find((x) => x.id === previewId)!;
         // The proof is the chosen format itself, so an SVG is checked as the SVG that downloads.
         const fmt = format === "svg" ? "svg" : "png";
-        const r = await renderWithText(useWorkspace.getState().project!, w, { format: fmt, size, scale: 1, source, method });
+        const r = await renderWithText(useWorkspace.getState().project!, w, { format: fmt, size, scale: 1, source, method, transparent });
         if (cancelled) return;
         url = URL.createObjectURL(r.blob);
         setPreview({ key: previewKey, url, text: r.text, size, format: fmt });
@@ -162,9 +167,9 @@ export function ExportView() {
     [project],
   );
 
-  const record = (w: Worksheet, fileName: string) =>
+  const record = (w: Worksheet, fileName: string, hash: string) =>
     update((p) => {
-      p.exports.push({ id: newId("exp"), worksheetId: w.id, at: Date.now(), format, fingerprint: fingerprint(p, w), fileName });
+      p.exports.push({ id: newId("exp"), worksheetId: w.id, at: Date.now(), format, fingerprint: fingerprint(p, w), resultHash: hash, fileName });
       p.exports = p.exports.slice(-200);
     });
 
@@ -174,10 +179,10 @@ export function ExportView() {
     let ok = 0;
     for (const w of ws) {
       try {
-        const blob = await renderOne(project, w, { format, size, scale, source, method });
+        const r = await renderOne(project, w, { format, size, scale, source, method, transparent });
         const name = fileNameFor(w, format);
-        download(blob, name);
-        record(w, name);
+        download(r.blob, name);
+        record(w, name, r.resultHash);
         ok++;
       } catch (e) {
         toast.error(`${w.name}: ${friendlyError(e)}`);
@@ -192,9 +197,9 @@ export function ExportView() {
     if (!w) return;
     setBusy("copy");
     try {
-      const blob = await renderOne(project, w, { format: "png", size, scale, source, method });
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      record(w, "(clipboard)");
+      const r = await renderOne(project, w, { format: "png", size, scale, source, method, transparent });
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": r.blob })]);
+      record(w, "(clipboard)", r.resultHash);
       toast.success("Copied. Paste it into your slides or document.");
     } catch (e) {
       toast.error(`Couldn't copy: ${friendlyError(e)}`);
@@ -215,9 +220,16 @@ export function ExportView() {
         const bytes = kind === "csv" ? await be.exportCsv(sql) : await be.exportParquetQuery(sql);
         download(new Blob([bytes as BlobPart]), `${ds.name.replace(/[^\w\-]+/g, "-")}${ds.cursor ? "-prepared" : ""}.${kind}`);
       } else {
-        const res = await fetch(`/api/projects/${project.id}/datasets/${datasetId}/export?format=${kind}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sql }) });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({ error: "Export failed" }))).error);
-        download(await res.blob(), `${ds.name}.${kind}`);
+        // The worker writes the full table in its sandbox; the file downloads from a short-lived link.
+        const fileName = `${ds.name.replace(/[^\w\-]+/g, "-")}${ds.cursor ? "-prepared" : ""}.${kind}`;
+        const res = await fetch(`/api/projects/${encodeURIComponent(project.id)}/export`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sql, format: kind, fileName }) });
+        const out = (await res.json().catch(() => null)) as { url?: string; rowCount?: number; error?: string } | null;
+        if (!res.ok || !out?.url) throw new Error(out?.error ?? "The export failed.");
+        const a = document.createElement("a");
+        a.href = out.url;
+        a.download = fileName;
+        a.click();
+        toast.success(`Exported ${formatCount(out.rowCount ?? 0)} rows`);
       }
     } catch (e) {
       toast.error(friendlyError(e));
@@ -294,7 +306,11 @@ export function ExportView() {
             )}
             {previewId && (
               <figure className="mt-5" aria-labelledby="ex-preview-cap">
-                <div className="relative overflow-hidden rounded-md bg-canvas shadow-[inset_0_0_0_1px_var(--color-hairline)]" style={{ aspectRatio: `${SIZES[ready?.size ?? size].width} / ${SIZES[ready?.size ?? size].height}`, maxHeight: 360 }}>
+                <div
+                  className="relative overflow-hidden rounded-md bg-canvas shadow-[inset_0_0_0_1px_var(--color-hairline)]"
+                  // A transparent image is shown on a light checkerboard, the usual sign of "no background".
+                  style={{ aspectRatio: `${SIZES[ready?.size ?? size].width} / ${SIZES[ready?.size ?? size].height}`, maxHeight: 360, ...(transparent ? { backgroundImage: "repeating-conic-gradient(#f0f0f0 0 25%, #ffffff 0 50%)", backgroundSize: "16px 16px" } : {}) }}
+                >
                   {ready ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={ready.url} alt={describeImage(ready.text)} className="size-full object-contain" />
@@ -357,12 +373,18 @@ export function ExportView() {
                 <Select id="ex-size" value={size} onValueChange={(v) => setSize(v as SizeId)} options={(Object.keys(SIZES) as SizeId[]).map((k) => ({ value: k, label: SIZES[k].label, hint: `${SIZES[k].width}×${SIZES[k].height}` }))} />
               </div>
             </div>
-            {format === "png" && (
+            <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-1.5">
-                <Label htmlFor="ex-scale">Sharpness</Label>
-                <Select id="ex-scale" value={String(scale)} onValueChange={(v) => setScale(Number(v))} options={[{ value: "1", label: "Standard (1×)" }, { value: "2", label: "Sharp, for slides (2×)" }, { value: "3", label: "Print (3×)" }]} />
+                <Label htmlFor="ex-bg">Background</Label>
+                <Select id="ex-bg" value={background} onValueChange={(v) => setBackground(v as "white" | "transparent")} options={[{ value: "white", label: "White" }, { value: "transparent", label: "Transparent" }]} />
               </div>
-            )}
+              {format === "png" && (
+                <div className="grid gap-1.5">
+                  <Label htmlFor="ex-scale">Sharpness</Label>
+                  <Select id="ex-scale" value={String(scale)} onValueChange={(v) => setScale(Number(v))} options={[{ value: "1", label: "Standard (1×)" }, { value: "2", label: "Sharp, for slides (2×)" }, { value: "3", label: "Print (3×)" }]} />
+                </div>
+              )}
+            </div>
             <div className="grid gap-1.5">
               <Label htmlFor="ex-src">Source note</Label>
               <Input id="ex-src" aria-describedby="ex-src-hint" maxLength={SOURCE_MAX} value={source} onChange={(e) => setSource(e.target.value)} />

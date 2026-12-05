@@ -45,7 +45,6 @@ export function Workspace({ id: routeId }: { id: string }) {
           preview: be.preview,
           importFile: be.importFile,
           dropTable: be.dropTable,
-          replaceTable: be.replaceTable,
           hasTable: be.hasTable,
           persistent: be.persistent,
         };

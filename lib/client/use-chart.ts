@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { compileChart, MAX_MARKS, type ChartQuery } from "@/lib/query/chart";
 import { rowsToObjects } from "@/lib/engine/result";
-import type { Worksheet, WorksheetFilter } from "@/lib/model/schema";
+import type { Project, Worksheet, WorksheetFilter } from "@/lib/model/schema";
 import { useWorkspace } from "@/lib/store/workspace";
 import { useDataset } from "./use-dataset";
 import { useSql } from "./use-query";
@@ -18,9 +18,10 @@ export interface ChartState {
   ms: number | null;
 }
 
-export function useChart(w: Worksheet | undefined, extraFilters?: WorksheetFilter[]): ChartState {
-  const project = useWorkspace((s) => s.project);
-  const ds = useDataset(w?.datasetId ?? "");
+export function useChart(w: Worksheet | undefined, extraFilters?: WorksheetFilter[], pinned?: Project | null): ChartState {
+  const live = useWorkspace((s) => s.project);
+  const project = pinned ?? live;
+  const ds = useDataset(w?.datasetId ?? "", undefined, pinned);
   const calcFields = project?.datasets.find((d) => d.id === w?.datasetId)?.calcFields ?? [];
   const compiled = useMemo(() => {
     if (!w || !ds.data) return { q: null, err: null };

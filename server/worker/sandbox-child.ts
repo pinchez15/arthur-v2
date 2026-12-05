@@ -3,6 +3,9 @@
 // writes a JSON result to stdout. Never has storage or database credentials.
 import { DuckDBInstance, DuckDBTimestampTZValue } from "@duckdb/node-api";
 
+// The only variables the launcher passes are limits for the OS wrapper; the child keeps none.
+for (const k of Object.keys(process.env)) if (k.startsWith("ARTHUR_SB_")) delete process.env[k];
+
 // Print TIMESTAMPTZ in UTC, as the browser does, whatever the host zone (stack-v2 parity).
 DuckDBTimestampTZValue.timezoneOffsetInMinutes = 0;
 import { checkSerialized, precheck, serializeProbe } from "../../lib/query/guard.ts";
@@ -10,7 +13,9 @@ import { nativeCell } from "../../lib/engine/result.ts";
 import { toColumnType } from "../../lib/query/types.ts";
 
 interface Job {
-  mode: "query" | "ingest";
+  /** export: run the (guard-checked) query and write its full result to export.csv/.parquet in the job dir. */
+  mode: "query" | "ingest" | "export";
+  exportFormat?: "csv" | "parquet";
   database?: string;
   load: string[];
   extensionDir?: string;
@@ -55,8 +60,8 @@ async function main() {
     await conn.run(`ATTACH '${file.replaceAll("'", "''")}' AS ${alias} (READ_ONLY)`);
   }
   for (const s of job.prelude) await conn.run(s);
-  // Ingest may read files in the job directory only; queries may read nothing outside attached DBs.
-  if (ingest) await conn.run(`SET allowed_directories = ['${process.cwd().replaceAll("'", "''")}/']`);
+  // Ingest may read, and export may write, files in the job directory only; queries touch no files.
+  if (ingest || job.mode === "export") await conn.run(`SET allowed_directories = ['${process.cwd().replaceAll("'", "''")}/']`);
   await conn.run("SET enable_external_access = false");
   await conn.run("SET lock_configuration = true");
 
@@ -86,6 +91,14 @@ async function main() {
     const probe = await conn.runAndReadAll(serializeProbe(job.sql));
     const g = checkSerialized(String(probe.getRows()[0]![0]));
     if (!g.ok) return out({ ok: false, kind: "refused", reason: g.reason });
+  }
+
+  if (job.mode === "export") {
+    const fmt = job.exportFormat === "parquet" ? "parquet" : "csv";
+    const file = `${process.cwd()}/export.${fmt}`.replaceAll("'", "''");
+    await conn.run(`COPY (SELECT * FROM (${job.sql.trim().replace(/;+\s*$/, "")})) TO '${file}' (FORMAT ${fmt}${fmt === "csv" ? ", HEADER" : ""})`);
+    const n = await conn.runAndReadAll(`SELECT count(*) FROM (${job.sql.trim().replace(/;+\s*$/, "")})`);
+    return out({ ok: true, columns: [], rows: [], rowCount: Number(n.getRows()[0]![0]), truncated: false, diagnostics: { envKeys: Object.keys(process.env).filter((k) => !k.startsWith("__")).length } });
   }
 
   const reader = await conn.runAndReadAll(`SELECT * FROM (${job.sql.trim().replace(/;+\s*$/, "")}) LIMIT ${job.limits.maxRows + 1}`);

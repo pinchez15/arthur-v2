@@ -171,7 +171,7 @@ export function SheetView({ worksheetId }: { worksheetId: string }) {
                 <Check /> In story
               </Button>
             ) : (
-              <Button variant="secondary" size="sm" disabled={!chart.query} onClick={() => addStoryPoint({ worksheetId: w.id, title: labels?.title, filters: w.filters.length ? structuredClone(w.filters) : [] })}>
+              <Button variant="secondary" size="sm" disabled={!chart.query} onClick={() => addStoryPoint({ worksheetId: w.id, title: labels?.title })}>
                 <BookmarkPlus /> Add to story
               </Button>
             )}

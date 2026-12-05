@@ -14,10 +14,10 @@ const AXIS = CHART.axis;
 const FONT = "Geist Variable, Geist, Inter, system-ui, sans-serif";
 const MONO = "Geist Mono Variable, Geist Mono, ui-monospace, monospace";
 
-export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "diverging"; forExport?: boolean; textScale?: number } = {}) {
+export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "diverging"; forExport?: boolean; textScale?: number; transparent?: boolean } = {}) {
   const size = opts.textScale ?? (opts.forExport ? 1.15 : 1);
   return {
-    background: COLOR.canvas,
+    background: opts.transparent ? "transparent" : COLOR.canvas,
     font: FONT,
     padding: { top: 8, right: 12, bottom: 8, left: 8 },
     view: { stroke: null },

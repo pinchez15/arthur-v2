@@ -5,7 +5,7 @@
 // hosted web function (Vercel) refuses to, because it has no OS-level sandbox.
 import type { QueryResult } from "@/lib/engine/result";
 import { ApiError } from "./service";
-import { runProjectQuery } from "./worker";
+import { exportProjectQuery, runProjectQuery } from "./worker";
 
 export type ProjectQueryResult = QueryResult & { truncated: boolean; ms: number };
 
@@ -14,6 +14,14 @@ export async function queryProject(uid: string, projectId: string, sql: string):
   if (url) return callWorker<ProjectQueryResult>(url, "/query", { uid, projectId, sql });
   if (process.env.VERCEL) throw new ApiError(503, "Server queries need the analysis worker, which isn't configured. Local projects still work.");
   return runProjectQuery(uid, projectId, sql);
+}
+
+/** A query's full result as a CSV or Parquet file in storage, with a short-lived download link. */
+export async function exportProject(uid: string, projectId: string, sql: string, format: "csv" | "parquet", origin: string, fileName: string): Promise<{ url: string; rowCount: number }> {
+  const url = process.env.ARTHUR_WORKER_URL;
+  if (url) return callWorker(url, "/export", { uid, projectId, sql, format, origin, fileName });
+  if (process.env.VERCEL) throw new ApiError(503, "Server exports need the analysis worker, which isn't configured.");
+  return exportProjectQuery(uid, projectId, sql, format, origin, fileName);
 }
 
 export async function callWorker<T>(base: string, path: string, payload: unknown): Promise<T> {

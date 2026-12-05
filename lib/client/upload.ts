@@ -1,6 +1,7 @@
 "use client";
 // Resumable multipart upload for server mode. Parts go to server-issued grants (presigned URLs
-// in production, the dev storage adapter locally). Progress is persisted so a reload resumes.
+// in production, the dev storage adapter locally). Storage is the record of progress: after a
+// reload, starting the same file again resumes from the parts storage reports.
 import type { ImportOptions } from "@/lib/model/schema";
 
 export interface UploadPlan {
@@ -28,8 +29,9 @@ async function json<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-export async function planUpload(projectId: string, file: File): Promise<{ destination: string; retentionDays: number; maxBytes: number; quotaLeft: number }> {
-  return json(await fetch(`/api/projects/${encodeURIComponent(projectId)}/uploads?size=${file.size}`, { cache: "no-store" }));
+export async function planUpload(projectId: string, file: File): Promise<{ destination: string; retentionDays: number; maxBytes: number; quotaLeft: number; resuming: boolean }> {
+  const q = new URLSearchParams({ size: String(file.size), name: file.name, key: await fileKey(file) });
+  return json(await fetch(`/api/projects/${encodeURIComponent(projectId)}/uploads?${q}`, { cache: "no-store" }));
 }
 
 export async function startUpload(projectId: string, file: File, consent: Consent, options: ImportOptions, name: string): Promise<UploadPlan> {
@@ -42,11 +44,10 @@ export async function startUpload(projectId: string, file: File, consent: Consen
   );
 }
 
-const key = (u: string) => `arthur:upload:${u}`;
-
 export async function sendParts(plan: UploadPlan, file: File, onProgress: (sent: number) => void, signal?: AbortSignal): Promise<void> {
-  // The server's list of stored parts is authoritative; local progress fills in between calls.
-  const done = new Set<number>([...(plan.partsDone ?? []), ...(JSON.parse(localStorage.getItem(key(plan.uploadId)) ?? "[]") as number[])]);
+  // Only storage's list (checked for exact part lengths on the server) counts as done; a local
+  // marker could claim a part storage never kept.
+  const done = new Set<number>(plan.partsDone ?? []);
   let sent = [...done].reduce((a, n) => a + Math.min(plan.partSize, file.size - (n - 1) * plan.partSize), 0);
   onProgress(sent);
   const queue = Array.from({ length: plan.partsTotal }, (_, i) => i + 1).filter((n) => !done.has(n));
@@ -65,7 +66,6 @@ export async function sendParts(plan: UploadPlan, file: File, onProgress: (sent:
         await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
       }
       done.add(n);
-      localStorage.setItem(key(plan.uploadId), JSON.stringify([...done]));
       sent += blob.size;
       onProgress(sent);
     }
@@ -74,14 +74,11 @@ export async function sendParts(plan: UploadPlan, file: File, onProgress: (sent:
 }
 
 export async function completeUpload(uploadId: string): Promise<{ jobId: string }> {
-  const r = await json<{ jobId: string }>(await fetch(`/api/uploads/${uploadId}/complete`, { method: "POST" }));
-  localStorage.removeItem(key(uploadId));
-  return r;
+  return json<{ jobId: string }>(await fetch(`/api/uploads/${uploadId}/complete`, { method: "POST" }));
 }
 
 export async function abortUpload(uploadId: string): Promise<void> {
   await fetch(`/api/uploads/${uploadId}`, { method: "DELETE" });
-  localStorage.removeItem(key(uploadId));
 }
 
 export interface JobStatus {

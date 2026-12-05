@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useWorkspace } from "@/lib/store/workspace";
 import { useChart } from "@/lib/client/use-chart";
-import type { StoryPoint, Worksheet } from "@/lib/model/schema";
+import { storyDrift, storySnapshot, type StoryPoint, type Worksheet } from "@/lib/model/schema";
 import { ChartCanvas } from "./sheet/chart-canvas";
 import { CHART_ICON } from "./sheet/chart-icons";
 import { methodLine, describeFilter } from "@/lib/query/chart";
@@ -88,7 +88,7 @@ export function StoryView() {
                       </Button>
                     </div>
                     <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-                      {w ? <PointChart w={w} filters={pt.filters} /> : <p className="grid h-56 place-items-center rounded-md bg-canvas-soft text-body-sm text-body">This sheet was deleted.</p>}
+                      {w || pt.snapshot ? <PointChart pt={pt} live={w} /> : <p className="grid h-56 place-items-center rounded-md bg-canvas-soft text-body-sm text-body">This sheet was deleted.</p>}
                       <PointText pt={pt} />
                     </div>
                   </motion.li>
@@ -102,11 +102,19 @@ export function StoryView() {
   );
 }
 
-function PointChart({ w, filters }: { w: Worksheet; filters: Worksheet["filters"] }) {
-  // A point can hold a saved filtered state (PRD §7.7): it shows the filters it was saved with,
-  // whatever the sheet's filters are now.
-  const shown = useMemo(() => (filters.length ? { ...w, filters } : w), [w, filters]);
-  const chart = useChart(shown);
+function PointChart({ pt, live }: { pt: StoryPoint; live: Worksheet | undefined }) {
+  // A point pins the chart as it was when saved (PRD §7.7): the worksheet and the preparation it
+  // was drawn from. It renders that state, whatever the sheet looks like now.
+  const project = useWorkspace((s) => s.project)!;
+  const updateStoryPoint = useWorkspace((s) => s.updateStoryPoint);
+  const snap = pt.snapshot;
+  const pinned = useMemo(() => (snap ? { ...project, datasets: snap.datasets } : null), [project, snap]);
+  // Points saved before snapshots existed fall back to the live sheet plus any saved filters.
+  const legacy = useMemo(() => (live && !snap && pt.filters.length ? { ...live, filters: pt.filters } : live), [live, snap, pt.filters]);
+  const w = snap?.worksheet ?? legacy!;
+  const chart = useChart(w, undefined, pinned);
+  const drift = snap ? storyDrift(project, snap) : null;
+  const filters = w.filters;
   const [numbers, setNumbers] = useState(false);
   const setView = useWorkspace((s) => s.setView);
   return (
@@ -116,7 +124,19 @@ function PointChart({ w, filters }: { w: Worksheet; filters: Worksheet["filters"
         <div className="min-w-0">
           <p className="text-caption font-medium">{chart.query?.labels.title ?? w.name}</p>
           {methodLine(chart.query?.labels, chart.values) && <p className="font-mono text-caption text-body">{methodLine(chart.query?.labels, chart.values)}</p>}
-          {filters.length > 0 && <p className="text-caption text-body">Saved with filter{filters.length === 1 ? "" : "s"}: {filters.map(describeFilter).join("; ")}</p>}
+          {filters.length > 0 && <p className="text-caption text-body">Filter{filters.length === 1 ? "" : "s"}: {filters.map(describeFilter).join("; ")}</p>}
+          {drift && (drift.sheet || drift.data) && (
+            <div className="mt-1 rounded-sm bg-warning-soft/40 px-2 py-1.5 text-caption text-ink">
+              {drift.data
+                ? "The data behind this chart has changed since you saved this point (a file was relinked with different contents). The numbers below use the current data."
+                : `The sheet has changed since you saved this point on ${new Date(snap!.at).toLocaleDateString()}. This point still shows the saved version.`}{" "}
+              {live && (
+                <button type="button" className="font-medium underline underline-offset-2" onClick={() => updateStoryPoint(pt.id, (sp) => void (sp.snapshot = storySnapshot(project, live.id)))}>
+                  Use the sheet as it is now
+                </button>
+              )}
+            </div>
+          )}
           {chart.truncated && <p className="text-caption text-warning-deep">Shows the first 5,000 marks, as on the sheet. Filter the sheet to show all of them.</p>}
         </div>
         <span className="flex items-center gap-3">
@@ -125,9 +145,9 @@ function PointChart({ w, filters }: { w: Worksheet; filters: Worksheet["filters"
               Numbers
             </Button>
           )}
-          <Button variant="link" size="sm" className="h-6 px-0 text-caption max-sm:h-11 pointer-coarse:h-11" onClick={() => setView({ kind: "sheet", worksheetId: w.id })}>
+          {live && <Button variant="link" size="sm" className="h-6 px-0 text-caption max-sm:h-11 pointer-coarse:h-11" onClick={() => setView({ kind: "sheet", worksheetId: live.id })}>
             Open sheet <ExternalLink className="size-3" />
-          </Button>
+          </Button>}
         </span>
         {numbers && chart.query && chart.values && <ChartNumbersDialog labels={chart.query.labels} values={chart.values} onClose={() => setNumbers(false)} />}
       </div>

@@ -121,3 +121,57 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 - On open, tables in the browser database that the manifest doesn't name (left by a crashed import) are dropped.
 
 **Evidence.** `sandbox.test.ts`: "returns exactly what NativeEngine returns, type by type"; `e2e/relink.spec.ts`.
+
+## D26. The worker proves its sandbox before it takes work
+
+**Decision.**
+- `server/worker/sandbox-wrapper.sh` is the Linux boundary for every job. All its controls apply to the whole process tree:
+  - `systemd-run --scope` gives a transient cgroup with MemoryMax (no swap), TasksMax and CPUQuota;
+  - `bwrap --unshare-all` gives no network and a read-only filesystem except the job directory, with a private `/tmp`;
+  - `prlimit` caps file size and CPU seconds;
+  - jobs run as the unprivileged `arthur-sandbox` user.
+- When `NODE_ENV=production`, the worker runs `checkSandboxBoundary()` at startup and exits non-zero if any sentinel escapes. The sentinels test network reach, allocating 3× the memory limit, and writing outside the job directory. `pnpm worker --check-sandbox` runs the same check as a deploy gate.
+- Production has no override: `ARTHUR_ALLOW_UNWRAPPED_SANDBOX` is ignored there.
+- Each sandbox runs in its own process group, so the deadline kills the whole tree. An external SIGKILL is reported as a memory stop (`killed`), not as a generic crash.
+- A production web process never runs ingest. Without a worker URL, the job stays queued for the polling worker.
+
+**Evidence.** `sandbox.test.ts`: "the startup boundary check fails a wrapper that contains nothing", "a production worker can't opt out of the wrapper", and the memory test, which now accepts only DuckDB's OOM error or an external kill. Running the wrapper itself needs Linux, so it is a deploy check.
+
+## D27. Leases, admission and quota at the moments that matter
+
+**Decision.**
+- **Leases.** An ingest renews its lease every 2.5 minutes. If renewal fails, its sandbox is stopped and nothing is published. Publication and failure are both fenced on `lease_owner`, `attempt` and an unexpired lease. A failed attempt removes its own upload.
+- **Quota.** The real size of the processed copy is checked against the quota before it is stored.
+- **Query admission** happens before staging:
+  - a per-worker slot (CPU count) and per-user slot (2);
+  - an atomic reservation of the full deadline against today's query time, settled to the time actually used.
+- **Query deadline.** Staging counts against it. A query re-checks that its project still exists before returning rows.
+- **Purges.** A purge keeps sweeping until the longest ingest (30 minutes) plus a lease has passed. It retries multipart aborts on every run until storage confirms them; only "already gone" counts as done.
+- **Resume.**
+  - Storage's part list is the only record of progress. Parts count only at their exact expected length.
+  - The consent screen recognises an upload already reserved, so a resume near the quota isn't blocked.
+  - S3 ListParts is paginated.
+
+**Evidence.** `flow.test.ts`: "admits queries atomically…", "caps concurrent queries per user…", "a query on a project deleted while it runs…", "refuses to store a processed copy that doesn't fit…", "resume near the quota…".
+
+## D28. Server table export
+
+**Decision.** The worker runs the compiled query in its sandbox in `export` mode, writing CSV or Parquet inside the job directory only. It stores the file under `u/<owner>/<project>/exports/` and returns a 15-minute download link: presigned GET on S3, an HMAC token in development. A purge row removes the file after the link expires. A project delete also removes it.
+
+**Evidence.** `flow.test.ts`: "exports a server table as CSV and Parquet through the sandbox…".
+
+## D29. Saved states stay saved; relink never strands the manifest
+
+**Decision.**
+- **Story points.** A story point stores a snapshot: the worksheet (encodings, filters, formatting), every dataset's steps and calculated fields, and source versions and hashes. It renders from that snapshot. When the sheet or its preparation changes, the point says so and offers "Use the sheet as it is now". When the data was relinked with different contents, it says that the numbers now use the new data.
+- **Exports** draw from a result snapshot that stays pinned for the current data version. Each export record stores `resultHash`, the hash of the exact values drawn.
+- **Transparent background.** Chart export offers it (PRD §7.8), and the preview shows a transparent image on a checkerboard.
+- **Relink order:**
+  1. The new file is imported into a new versioned table (`src_<id>_v<n>_<rand>`).
+  2. The column check runs; a mismatch drops that table.
+  3. Different contents wait for the student's confirmation, with the import kept so confirming doesn't read the file again.
+  4. The manifest switches to the new table and is saved (awaited).
+  5. The old table is dropped last.
+  A crash at any step leaves the saved manifest naming a table with its own data. Anything else is an orphan, dropped on the next open.
+
+**Evidence.** `lib/model/story.test.ts`, `lib/client/snapshot.test.ts`, `lib/chart/footer-wrap.test.ts` (transparent), and `e2e/relink.spec.ts`: "a crash between importing a relinked file and saving the project keeps the saved data", "relinking a different file with the same columns asks first".

@@ -10,7 +10,7 @@ import { ImportOptions, type Dataset, type Project, type Source } from "@/lib/mo
 import type { QueryResult } from "@/lib/engine/result";
 import { extensionFor, importSql } from "@/lib/engine/ingest";
 import { ident } from "@/lib/query/sql";
-import { runSandboxed } from "@/server/worker/sandbox";
+import { DEFAULT_LIMITS, runSandboxed } from "@/server/worker/sandbox";
 import { asService, asUser } from "./db";
 import { limits } from "./config";
 import { keys, storage } from "./storage";
@@ -20,6 +20,8 @@ const WORK = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_WOR
 const CACHE = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_CACHE_DIR ?? ".data/cache");
 const EXT_DIR = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_DUCKDB_EXT ?? ".data/duckdb-ext");
 const LEASE_MS = 10 * 60_000;
+/** Longest an ingest may run. A purge waits this long plus a lease before it settles. */
+export const INGEST_DEADLINE_MS = 30 * 60_000;
 const workerId = `w_${process.pid}_${randomBytes(3).toString("hex")}`;
 
 // ---------------------------------------------------------------- ingest
@@ -51,6 +53,14 @@ export async function runIngest(jobId?: string): Promise<boolean> {
   if (!job) return false;
   const dir = mkdtempSync(path.join(ensure(WORK()), "ingest-"));
   let uploaded: string | null = null;
+  // Heartbeat: keep the lease while this attempt works. If it can't be renewed (another worker
+  // reclaimed the job, or the project was deleted), stop the sandbox and publish nothing.
+  const lost = new AbortController();
+  const beat = setInterval(() => {
+    asService((tx) => tx`UPDATE public.jobs SET lease_expires_at = now() + ${`${LEASE_MS} milliseconds`}::interval WHERE id = ${job.id} AND status = 'running' AND lease_owner = ${workerId} AND attempt = ${job.attempt} AND lease_expires_at > now() RETURNING id`)
+      .then((r) => r.length || lost.abort())
+      .catch(() => {});
+  }, LEASE_MS / 4);
   try {
     // The job's payload is user-supplied: bind the upload to the job's owner, project and source,
     // and the object to the owner's project prefix, before touching storage (D22).
@@ -75,10 +85,20 @@ export async function runIngest(jobId?: string): Promise<boolean> {
       prelude: [],
       sql: importSql(table, original, options),
       untrusted: false,
-      limits: { deadlineMs: 30 * 60_000, memoryMb: 2048, threads: 2 },
+      limits: { deadlineMs: INGEST_DEADLINE_MS, memoryMb: 2048, threads: 2 },
+      signal: lost.signal,
     });
+    if (lost.signal.aborted) throw new LeaseLost();
     if (!r.ok) throw new Error(r.kind === "timeout" ? "Reading the file took too long." : `Arthur couldn't read this file: ${r.reason}`);
 
+    // The processed copy counts against the quota (D24): check its real size before storing it.
+    // Usage without this source's own reservation, plus what it will really hold.
+    const derivedSize = statSync(path.join(dir, "source.duckdb")).size;
+    const [usage] = await asService((tx) => tx<{ others: string }[]>`
+      SELECT coalesce(sum(CASE WHEN status = 'ready' THEN size + derived_size WHEN status IN ('uploading', 'ingesting') THEN size * 2 ELSE 0 END), 0) AS others
+      FROM public.sources WHERE owner = ${job.owner} AND id <> ${job.payload.sourceId}`);
+    if (Number(usage?.others ?? 0) + Number(u.size) + derivedSize > limits().quotaBytes)
+      throw new Error(`The processed copy of this file (${Math.round(derivedSize / 1e6)} MB) doesn't fit in your remaining space. Delete a server project and upload it again.`);
     const derived = keys.derived(job.owner, job.project_id, job.payload.sourceId, `${job.id}-a${job.attempt}`);
     await storage().upload(derived, path.join(dir, "source.duckdb"));
     uploaded = derived;
@@ -101,11 +121,11 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     await asService(async (tx) => {
       // Fence: publish only while this worker still holds the lease and the source still exists.
       // A late attempt after a reclaim, or after the project was deleted, publishes nothing.
-      const [held] = await tx`SELECT 1 FROM public.jobs WHERE id = ${job.id} AND status = 'running' AND lease_owner = ${workerId} AND lease_expires_at > now() FOR UPDATE`;
+      const [held] = await tx`SELECT 1 FROM public.jobs WHERE id = ${job.id} AND status = 'running' AND lease_owner = ${workerId} AND attempt = ${job.attempt} AND lease_expires_at > now() FOR UPDATE`;
       if (!held) throw new LeaseLost();
       const [live] = await tx`SELECT 1 FROM public.sources WHERE id = ${source.id} FOR UPDATE`;
       if (!live) throw new LeaseLost();
-      await tx`UPDATE public.sources SET status = 'ready', derived_key = ${derived}, derived_size = ${statSync(path.join(dir, "source.duckdb")).size}, table_name = ${table}, updated_at = now() WHERE id = ${source.id}`;
+      await tx`UPDATE public.sources SET status = 'ready', derived_key = ${derived}, derived_size = ${derivedSize}, table_name = ${table}, updated_at = now() WHERE id = ${source.id}`;
       // Replace the 2 × size estimate with what is actually stored.
       await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${job.owner}) WHERE owner = ${job.owner}`;
       const [p] = await tx<{ manifest: Project }[]>`SELECT manifest FROM public.projects WHERE id = ${job.project_id} FOR UPDATE`;
@@ -129,10 +149,13 @@ export async function runIngest(jobId?: string): Promise<boolean> {
     const msg = e instanceof Error ? e.message : String(e);
     await asService(async (tx) => {
       // Only the lease holder records the failure.
-      const r = await tx`UPDATE public.jobs SET status = 'failed', error = ${msg.slice(0, 500)}, lease_owner = NULL, updated_at = now() WHERE id = ${job.id} AND lease_owner = ${workerId} RETURNING id`;
+      const r = await tx`UPDATE public.jobs SET status = 'failed', error = ${msg.slice(0, 500)}, lease_owner = NULL, updated_at = now() WHERE id = ${job.id} AND lease_owner = ${workerId} AND attempt = ${job.attempt} RETURNING id`;
+      // A failed attempt's file is never published; remove it.
+      if (uploaded) await storage().removePrefix(uploaded.slice(0, uploaded.lastIndexOf("/") + 1)).catch(() => {});
       if (r.length) await tx`UPDATE public.sources SET status = 'error', error = ${msg.slice(0, 500)}, updated_at = now() WHERE id = ${job.payload.sourceId}`;
     });
   } finally {
+    clearInterval(beat);
     rmSync(dir, { recursive: true, force: true });
   }
   return true;
@@ -153,7 +176,9 @@ export async function drainIngest(): Promise<number> {
  * lease, so nothing can write under the prefix again.
  */
 export async function runPurges(opts: { settleMs?: number; everyMs?: number } = {}): Promise<number> {
-  const settle = opts.settleMs ?? LEASE_MS + 60_000;
+  // An ingest that started just before the delete can upload up to INGEST_DEADLINE_MS later (its
+  // heartbeat stops it sooner); keep sweeping the prefix until that window has passed.
+  const settle = opts.settleMs ?? INGEST_DEADLINE_MS + LEASE_MS + 60_000;
   const every = opts.everyMs ?? 5 * 60_000;
   const due = await asService((tx) => tx<{ id: string; prefix: string; settled: boolean; source_ids: string[]; multiparts: { key: string; id: string }[]; runs: number }[]>`
     UPDATE public.purges SET last_run_at = now(), runs = runs + 1
@@ -164,10 +189,14 @@ export async function runPurges(opts: { settleMs?: number; everyMs?: number } = 
     RETURNING id, prefix, source_ids, multiparts, runs, created_at <= now() - ${`${settle} milliseconds`}::interval AS settled`);
   for (const p of due) {
     try {
-      // Open multipart sessions hold parts that a prefix delete doesn't reach.
-      if (p.runs === 1) for (const m of p.multiparts) await storage().abortMultipart(m.key, m.id).catch(() => {});
+      // Open multipart sessions hold parts that a prefix delete doesn't reach. Abort each on every
+      // run until storage confirms it (an already-gone upload counts as confirmed).
+      const pending: { key: string; id: string }[] = [];
+      for (const m of p.multiparts) await storage().abortMultipart(m.key, m.id).catch(() => pending.push(m));
+      if (pending.length !== p.multiparts.length) await asService((tx) => tx`UPDATE public.purges SET multiparts = ${tx.json(pending as never)} WHERE id = ${p.id}`);
       evictCache(p.source_ids);
       await storage().removePrefix(p.prefix);
+      if (pending.length) throw new Error(`${pending.length} multipart upload(s) not yet aborted`);
       if (p.settled) await asService((tx) => tx`UPDATE public.purges SET done_at = now(), error = NULL WHERE id = ${p.id}`);
     } catch (e) {
       await asService((tx) => tx`UPDATE public.purges SET error = ${String(e instanceof Error ? e.message : e).slice(0, 500)} WHERE id = ${p.id}`);
@@ -253,44 +282,95 @@ async function cachedDerived(sourceId: string, derivedKey: string): Promise<stri
   return file;
 }
 
-export async function runProjectQuery(uid: string, projectId: string, sql: string): Promise<QueryResult & { truncated: boolean; ms: number }> {
+/** Queries running on this worker, overall and per user (admission control; each holds a sandbox). */
+const running = { total: 0, byUser: new Map<string, number>() };
+export const QUERY_SLOTS = { total: Math.max(2, os.cpus().length), perUser: 2 };
+
+/** Hard-links (or copies) each ready source's derived file into the job dir and names its table. */
+async function stage(uid: string, projectId: string, sources: { id: string; derived_key: string; table_name: string }[], dir: string) {
+  const attach: Record<string, string> = {};
+  const prelude: string[] = [];
+  for (const [i, s] of sources.entries()) {
+    assertOwnedKey(s.derived_key, uid, projectId);
+    const local = await cachedDerived(s.id, s.derived_key);
+    const inJob = path.join(dir, `s${i}.duckdb`);
+    try {
+      linkSync(local, inJob);
+    } catch {
+      copyFileSync(local, inJob);
+    }
+    attach[`s${i}`] = inJob;
+    prelude.push(`CREATE VIEW ${ident(s.table_name)} AS SELECT * FROM s${i}.${ident(s.table_name)}`);
+  }
+  return { attach, prelude };
+}
+
+/** Writes a query's full result as CSV or Parquet in the sandbox and returns a short-lived download link (PRD §7.8). */
+export async function exportProjectQuery(uid: string, projectId: string, sql: string, format: "csv" | "parquet", origin: string, fileName: string): Promise<{ url: string; rowCount: number }> {
+  const target = { format, origin, fileName, url: "" };
+  const r = await runProjectQuery(uid, projectId, sql, target);
+  return { url: target.url, rowCount: r.rowCount ?? 0 };
+}
+
+export async function runProjectQuery(uid: string, projectId: string, sql: string, exportAs?: { format: "csv" | "parquet"; origin: string; fileName: string; url: string }): Promise<QueryResult & { truncated: boolean; ms: number; rowCount?: number }> {
   if (typeof sql !== "string" || !sql.trim() || sql.length > 200_000) throw new ApiError(400, "Missing or oversized query.");
   const L = limits();
-  const sources = await asUser(uid, async (tx) => {
-    const [p] = await tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`;
-    if (!p) throw new ApiError(404, "Project not found.");
-    const [a] = await tx<{ ms: string }[]>`SELECT CASE WHEN usage_day = current_date THEN query_ms_today ELSE 0 END AS ms FROM public.accounts`;
-    if (Number(a?.ms ?? 0) >= L.queryMsPerDay) throw new ApiError(429, "You've used today's server query time. It resets at midnight UTC; local projects aren't limited.");
-    return tx<{ id: string; derived_key: string; table_name: string }[]>`
-      SELECT id, derived_key, table_name FROM public.sources WHERE project_id = ${projectId} AND status = 'ready' AND derived_key IS NOT NULL ORDER BY id`;
-  });
-
+  const deadline = DEFAULT_LIMITS.deadlineMs;
+  // Admission before any work: a slot on this worker, then the whole deadline reserved against
+  // today's query time in one UPDATE, so concurrent requests can't all pass the same check.
+  const mine = running.byUser.get(uid) ?? 0;
+  if (running.total >= QUERY_SLOTS.total || mine >= QUERY_SLOTS.perUser) throw new ApiError(429, "The server is busy with your other queries. Try again in a moment.");
+  running.total++;
+  running.byUser.set(uid, mine + 1);
+  let reserved = 0;
   const dir = mkdtempSync(path.join(ensure(WORK()), "q-"));
   const t0 = Date.now();
   try {
-    const attach: Record<string, string> = {};
-    const prelude: string[] = [];
-    for (const [i, s] of sources.entries()) {
-      assertOwnedKey(s.derived_key, uid, projectId);
-      const local = await cachedDerived(s.id, s.derived_key);
-      const inJob = path.join(dir, `s${i}.duckdb`);
-      try {
-        linkSync(local, inJob);
-      } catch {
-        copyFileSync(local, inJob);
-      }
-      attach[`s${i}`] = inJob;
-      prelude.push(`CREATE VIEW ${ident(s.table_name)} AS SELECT * FROM s${i}.${ident(s.table_name)}`);
-    }
+    const sources = await asUser(uid, async (tx) => {
+      const [p] = await tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`;
+      if (!p) throw new ApiError(404, "Project not found.");
+      await tx`INSERT INTO public.accounts (owner) VALUES (${uid}) ON CONFLICT (owner) DO NOTHING`;
+      const [ok] = await tx`
+        UPDATE public.accounts SET
+          query_ms_today = CASE WHEN usage_day = current_date THEN query_ms_today ELSE 0 END + ${deadline},
+          usage_day = current_date
+        WHERE owner = ${uid} AND CASE WHEN usage_day = current_date THEN query_ms_today ELSE 0 END + ${deadline} <= ${L.queryMsPerDay}
+        RETURNING 1`;
+      if (!ok) throw new ApiError(429, "You've used today's server query time. It resets at midnight UTC; local projects aren't limited.");
+      reserved = deadline;
+      return tx<{ id: string; derived_key: string; table_name: string }[]>`
+        SELECT id, derived_key, table_name FROM public.sources WHERE project_id = ${projectId} AND status = 'ready' AND derived_key IS NOT NULL ORDER BY id`;
+    });
+
+    const { attach, prelude } = await stage(uid, projectId, sources, dir);
+    // Staging counts against the same deadline as the query itself.
+    const left = deadline - (Date.now() - t0);
+    if (left <= 1000) throw new ApiError(504, `The query took longer than ${Math.round(deadline / 1000)} seconds and was stopped.`);
     // Every statement from the browser is untrusted, compiled or not (decision D9).
-    const r = await runSandboxed({ jobDir: dir, attach, prelude, sql, untrusted: true });
-    const ms = Date.now() - t0;
-    await asUser(uid, (tx) => tx`
-      INSERT INTO public.accounts (owner, query_ms_today, usage_day) VALUES (${uid}, ${ms}, current_date)
-      ON CONFLICT (owner) DO UPDATE SET query_ms_today = CASE WHEN accounts.usage_day = current_date THEN accounts.query_ms_today + ${ms} ELSE ${ms} END, usage_day = current_date`);
+    const r = await runSandboxed({ jobDir: dir, attach, prelude, sql, untrusted: true, limits: { deadlineMs: left }, ...(exportAs ? { mode: "export" as const, exportFormat: exportAs.format } : {}) });
+    // The project may have been deleted while this ran: return nothing from a deleted project.
+    const [still] = await asUser(uid, (tx) => tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`);
+    if (!still) throw new ApiError(404, "Project not found.");
     if (!r.ok) throw new ApiError(r.kind === "refused" ? 400 : r.kind === "timeout" ? 504 : r.kind === "too_large" ? 413 : 500, r.reason);
-    return { columns: r.columns, rows: r.rows, truncated: r.truncated, ms };
+    if (exportAs) {
+      // The file goes under the project's own prefix (a project delete purges it) and is
+      // removed after its link expires; the browser downloads it straight from storage.
+      const key = `${keys.project(uid, projectId)}exports/${randomBytes(8).toString("hex")}.${exportAs.format}`;
+      await storage().upload(key, path.join(dir, `export.${exportAs.format}`));
+      await asService((tx) => tx`INSERT INTO public.purges (owner, project_id, prefix, last_run_at) VALUES (${uid}, ${projectId}, ${key}, now() + interval '15 minutes')`);
+      exportAs.url = await storage().grantDownload(key, exportAs.origin, exportAs.fileName);
+    }
+    return { columns: r.columns, rows: r.rows, truncated: r.truncated, ms: Date.now() - t0, rowCount: r.rowCount };
   } finally {
+    // Settle the reservation to the time actually used.
+    if (reserved) {
+      const used = Date.now() - t0;
+      await asUser(uid, (tx) => tx`UPDATE public.accounts SET query_ms_today = greatest(0, query_ms_today - ${reserved} + ${used}) WHERE owner = ${uid} AND usage_day = current_date`).catch(() => {});
+    }
+    running.total--;
+    const n = (running.byUser.get(uid) ?? 1) - 1;
+    if (n) running.byUser.set(uid, n);
+    else running.byUser.delete(uid);
     rmSync(dir, { recursive: true, force: true });
   }
 }

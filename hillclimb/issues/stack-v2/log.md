@@ -4,3 +4,4 @@
 |---|---|---|---|---|---|
 | 1 | 48 | 48 (round 1, blocked) | revise | 6 | IMPROVED: climb again |
 | 2 | 49 | 49 (round 2, blocked) | revise | 6 | IMPROVED: climb again |
+| 3 | 57 | 57 (round 3, blocked) | revise | 7 | IMPROVED: climb again |

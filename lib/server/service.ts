@@ -83,7 +83,7 @@ export async function deleteProject(uid: string, projectId: string): Promise<voi
 
 // ---------------------------------------------------------------- uploads
 
-export async function planUpload(uid: string, projectId: string, size: number) {
+export async function planUpload(uid: string, projectId: string, size: number, file?: { name: string; key: string }) {
   const L = limits();
   return asUser(uid, async (tx) => {
     const [p] = await tx`SELECT 1 FROM public.projects WHERE id = ${projectId} AND deleted_at IS NULL`;
@@ -91,9 +91,17 @@ export async function planUpload(uid: string, projectId: string, size: number) {
     const [a] = await tx<{ bytes_reserved: string }[]>`SELECT bytes_reserved FROM public.accounts`;
     const used = Number(a?.bytes_reserved ?? 0);
     const quotaLeft = Math.max(0, L.quotaBytes - used);
-    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, fits: size <= L.maxFileBytes && size * 2 <= quotaLeft };
+    // The same file has an open upload here: its space is already reserved, so resuming needs no more.
+    const [open] = file
+      ? await tx<{ parts_total: number }[]>`SELECT parts_total FROM public.uploads WHERE project_id = ${projectId} AND status = 'open' AND file_name = ${file.name} AND size = ${size} AND file_key = ${file.key} AND multipart_id IS NOT NULL AND expires_at > now() LIMIT 1`
+      : [];
+    const resuming = !!open;
+    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, resuming, fits: size <= L.maxFileBytes && (resuming || size * 2 <= quotaLeft) };
   });
 }
+
+/** The byte length part `n` of an upload must have. */
+export const expectedPartSize = (n: number, partSize: number, size: number, partsTotal: number) => (n < partsTotal ? partSize : size - partSize * (partsTotal - 1));
 
 const StartBody = z.object({
   fileName: z.string().min(1).max(255),
@@ -132,7 +140,8 @@ export async function startUpload(uid: string, projectId: string, body: unknown)
       ORDER BY created_at DESC LIMIT 1`);
     if (open) {
       await asUser(uid, (tx) => tx`UPDATE public.uploads SET consent = ${tx.json(b.consent)}, dataset_name = ${b.name}, options = ${tx.json(b.options as never)} WHERE id = ${open.id}`);
-      const stored = await storage().listParts(open.object_key, open.multipart_id).catch(() => []);
+      // Storage is the authority on what arrived; a part counts only at its exact expected length.
+      const stored = (await storage().listParts(open.object_key, open.multipart_id).catch(() => [])).filter((p) => p.part >= 1 && p.part <= open.parts_total && p.size === expectedPartSize(p.part, Number(open.part_size), b.size, open.parts_total));
       return { uploadId: open.id, sourceId: open.source_id, partSize: open.part_size, partsTotal: open.parts_total, destination: destinationLabel(), retentionDays: L.retentionDays, partsDone: stored.map((p) => p.part).sort((a, z) => a - z) };
     }
   }
@@ -188,7 +197,7 @@ async function openUpload(uid: string, uploadId: string): Promise<UploadRow> {
 export async function grantPart(uid: string, uploadId: string, part: number, origin: string) {
   const u = await openUpload(uid, uploadId);
   if (!Number.isInteger(part) || part < 1 || part > u.parts_total) throw new ApiError(400, "Invalid part number.");
-  const size = part < u.parts_total ? Number(u.part_size) : Number(u.size) - Number(u.part_size) * (u.parts_total - 1);
+  const size = expectedPartSize(part, Number(u.part_size), Number(u.size), u.parts_total);
   return storage().grantPart(u.object_key, u.multipart_id!, part, origin, size);
 }
 

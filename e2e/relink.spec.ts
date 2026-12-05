@@ -43,4 +43,70 @@ test("relink refuses a mismatched file, then reconnects the original", async ({ 
   await page.getByRole("button", { name: /penguins/i }).first().click();
   await expect(page.getByText("needs to be found again")).toHaveCount(0);
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 30_000 });
+  // Exactly one table backs the source: the old one went after the manifest switched.
+  expect(await srcTables(page)).toHaveLength(1);
+});
+
+const srcTables = async (page: import("@playwright/test").Page) => {
+  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine);
+  return page.evaluate(async () => {
+    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<{ rows: unknown[][] }> } }).__arthurEngine;
+    return (await e.query("SELECT table_name FROM duckdb_tables() WHERE NOT temporary AND starts_with(table_name, 'src_') ORDER BY 1")).rows.map((r) => String(r[0]));
+  });
+};
+
+test("a crash between importing a relinked file and saving the project keeps the saved data", async ({ page }) => {
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Try the penguins dataset" }).click();
+  await page.waitForURL(/\/p\//);
+  await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const [live] = await srcTables(page);
+  expect(live).toBeTruthy();
+  // A relink's new table, checkpointed, with the manifest save never reached: then the tab dies.
+  await page.evaluate(async (t) => {
+    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<unknown> } }).__arthurEngine;
+    await e.query(`CREATE TABLE "${t}_v2_dead" AS SELECT * FROM "${t}" LIMIT 5`);
+    await e.query("CHECKPOINT project");
+  }, live!);
+  await page.reload();
+  await expect(page.getByText("Local · On this device")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^penguins/i }).first().click();
+  // The saved manifest still names the original table, with all its rows; the orphan is gone.
+  await expect(page.getByText("344").first()).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => srcTables(page)).toEqual([live]);
+});
+
+test("relinking a different file with the same columns asks first", async ({ page }, info) => {
+  const fs = await import("node:fs");
+  const changed = info.outputPath("penguins.csv");
+  const lines = fs.readFileSync(path.join(samples, "penguins.csv"), "utf8").trimEnd().split("\n");
+  fs.writeFileSync(changed, lines.slice(0, -10).join("\n") + "\n");
+
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Try the penguins dataset" }).click();
+  await page.waitForURL(/\/p\//);
+  await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(async () => {
+    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<{ rows: unknown[][] }>; dropTable(t: string): Promise<void> } }).__arthurEngine;
+    const t = await e.query("SELECT table_name FROM duckdb_tables() WHERE starts_with(table_name, 'src_')");
+    for (const [name] of t.rows) await e.dropTable(String(name));
+  });
+  await page.reload();
+  await expect(page.getByText("Needs relinking")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /penguins Missing/i }).click();
+  await page.getByRole("button", { name: "Find the file" }).click();
+  await page.locator('input[type="file"]').setInputFiles(changed);
+  await page.getByRole("button", { name: "Relink" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/aren.t the same as penguins.csv/)).toBeVisible({ timeout: 30_000 });
+  // Backing out changes nothing.
+  await dialog.getByRole("button", { name: "Choose another file" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => srcTables(page)).toEqual([]);
+  // Confirming adopts it.
+  await page.getByRole("button", { name: "Relink" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Use this file" }).click();
+  await expect(page.getByText("334").first()).toBeVisible({ timeout: 30_000 });
 });

@@ -85,14 +85,29 @@ export function friendlyError(e: unknown): string {
 export async function snapshotQuery(sql: string): Promise<QueryResult> {
   const { engine, dataVersion } = useWorkspace.getState();
   const key = `${dataVersion}:t:${sql}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const r = await engine!.query(sql);
-  if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value!);
-  cache.set(key, r);
-  return r;
+  // Results an export used are pinned for this data version, so the preview and every download
+  // draw the same snapshot even if the screen's cache evicts it in between.
+  if (pinnedVersion !== dataVersion) {
+    pinned.clear();
+    pinnedVersion = dataVersion;
+  }
+  const hit = pinned.get(key) ?? cache.get(key) ?? (await engine!.query(sql));
+  pinned.set(key, hit);
+  if (pinned.size > 50) pinned.delete(pinned.keys().next().value!);
+  return hit;
+}
+const pinned = new Map<string, QueryResult>();
+let pinnedVersion = -1;
+
+/** A short, stable hash of a result's rows (FNV-1a over its JSON): which numbers an image shows. */
+export function resultHash(rows: unknown[]): string {
+  const s = JSON.stringify(rows, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
 }
 
 export function clearQueryCache() {
   cache.clear();
+  pinned.clear();
 }

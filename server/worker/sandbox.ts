@@ -26,12 +26,13 @@ export const DEFAULT_LIMITS: SandboxLimits = {
 
 export type SandboxResult =
   | ({ ok: true; truncated: boolean; diagnostics: { envKeys: number }; rowCount?: number } & QueryResult)
-  | { ok: false; kind: "refused" | "error" | "timeout" | "too_large" | "crashed"; reason: string };
+  | { ok: false; kind: "refused" | "error" | "timeout" | "too_large" | "crashed" | "killed"; reason: string };
 
 export interface SandboxJob {
   jobDir: string;
   /** query (default): read-only, in-memory, returns rows. ingest: parse a file in the job dir into `database`. */
-  mode?: "query" | "ingest";
+  mode?: "query" | "ingest" | "export";
+  exportFormat?: "csv" | "parquet";
   /** ingest: DuckDB file inside the job dir to create. */
   database?: string;
   /** Extensions to load before lockdown (e.g. excel for XLSX), from `extensionDir`. */
@@ -42,6 +43,8 @@ export interface SandboxJob {
   sql: string;
   untrusted: boolean;
   limits?: Partial<SandboxLimits>;
+  /** Stops the job (and its whole process tree), e.g. when the worker loses the job's lease. */
+  signal?: AbortSignal;
 }
 
 // Resolved at call time: bundled server code has no import.meta.dirname. The child runs from source
@@ -65,8 +68,12 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
   return new Promise((resolve) => {
     const child = spawn(cmd[0]!, cmd.slice(1), {
       cwd: job.jobDir,
-      env: {} as NodeJS.ProcessEnv, // no credentials, no config, nothing inherited
+      // No credentials or config. The only variables are the limits, which the OS wrapper
+      // (server/worker/sandbox-wrapper.sh) turns into cgroup and rlimit settings for the whole tree.
+      env: wrapperEnv(limits),
       stdio: ["pipe", "pipe", "pipe"],
+      // Its own process group, so the deadline kills everything it started, not just the child.
+      detached: true,
     });
     let out = "";
     let bytes = 0;
@@ -75,30 +82,91 @@ export function runSandboxed(job: SandboxJob): Promise<SandboxResult> {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      child.kill("SIGKILL");
+      killTree(child.pid);
       rmSync(path.join(job.jobDir, "tmp"), { recursive: true, force: true });
       resolve(r);
     };
+    job.signal?.addEventListener("abort", () => done({ ok: false, kind: "error", reason: "The job was stopped." }), { once: true });
     const timer = setTimeout(() => done({ ok: false, kind: "timeout", reason: `The query took longer than ${Math.round(limits.deadlineMs / 1000)} seconds and was stopped.` }), limits.deadlineMs);
     child.stdout.on("data", (d: Buffer) => {
       bytes += d.length;
       if (bytes > limits.maxOutputBytes) return done({ ok: false, kind: "too_large", reason: "The result is too large. Add a filter or summarize it." });
       out += d.toString("utf8");
     });
-    child.on("exit", (code) => {
+    child.on("exit", (code, signal) => {
       if (settled) return;
       try {
         done(JSON.parse(out) as SandboxResult);
       } catch {
-        done({ ok: false, kind: "crashed", reason: `The query engine stopped unexpectedly (exit ${code}). It may have run out of memory.` });
+        // SIGKILL from outside is the memory cgroup (or the OOM killer); anything else is a crash.
+        done(
+          signal === "SIGKILL"
+            ? { ok: false, kind: "killed", reason: "The query used more memory than a server project allows and was stopped. Add a filter or summarize first." }
+            : { ok: false, kind: "crashed", reason: `The query engine stopped unexpectedly (${signal ?? `exit ${code}`}).` },
+        );
       }
     });
-    child.stdin.end(JSON.stringify({ mode: job.mode ?? "query", database: job.database, load: job.load ?? [], extensionDir: job.extensionDir, attach: job.attach, prelude: job.prelude, sql: job.sql, untrusted: job.untrusted, limits }));
+    child.stdin.end(JSON.stringify({ mode: job.mode ?? "query", exportFormat: job.exportFormat, database: job.database, load: job.load ?? [], extensionDir: job.extensionDir, attach: job.attach, prelude: job.prelude, sql: job.sql, untrusted: job.untrusted, limits }));
   });
 }
 
-/** Production (or an explicit flag) refuses to run the sandbox as a plain child process. */
+/** Production (or an explicit flag) refuses to run the sandbox as a plain child process. There is no production override. */
 export function requiresWrapper(): boolean {
+  if (process.env.NODE_ENV === "production") return true;
   if (process.env.ARTHUR_ALLOW_UNWRAPPED_SANDBOX === "1") return false;
-  return process.env.NODE_ENV === "production" || process.env.ARTHUR_REQUIRE_SANDBOX_WRAPPER === "1";
+  return process.env.ARTHUR_REQUIRE_SANDBOX_WRAPPER === "1";
+}
+
+function wrapperEnv(limits: SandboxLimits): NodeJS.ProcessEnv {
+  return {
+    ARTHUR_SB_MEMORY_MB: String(limits.memoryMb),
+    ARTHUR_SB_PIDS: "64",
+    ARTHUR_SB_SCRATCH_MB: String(limits.tempMb),
+    ARTHUR_SB_CPU_SECONDS: String(Math.ceil(limits.deadlineMs / 1000) + 5),
+  } as unknown as NodeJS.ProcessEnv;
+}
+
+function killTree(pid: number | undefined) {
+  if (!pid) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+/**
+ * Startup self-test of the OS boundary (D11). Runs sentinels through the configured wrapper and
+ * reports every control that did not hold: network must be unreachable, memory beyond the limit
+ * must be stopped, and the job directory must be the only writable place. The worker refuses to
+ * start when this returns problems and the wrapper is required.
+ */
+export async function checkSandboxBoundary(opts: { wrapper?: string; jobDir: string; memoryMb?: number }): Promise<string[]> {
+  const wrapper = (opts.wrapper ?? process.env.SANDBOX_WRAPPER ?? "").split(" ").filter(Boolean);
+  if (!wrapper.length) return ["SANDBOX_WRAPPER is not set"];
+  const mem = opts.memoryMb ?? 256;
+  const env = wrapperEnv({ ...DEFAULT_LIMITS, memoryMb: mem, deadlineMs: 15_000 });
+  const run = (code: string) =>
+    new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+      const c = spawn(wrapper[0]!, [...wrapper.slice(1), process.execPath, "-e", code], { cwd: opts.jobDir, env, stdio: "ignore", detached: true });
+      const t = setTimeout(() => killTree(c.pid), 20_000);
+      c.on("exit", (code, signal) => (clearTimeout(t), resolve({ code, signal })));
+      c.on("error", () => (clearTimeout(t), resolve({ code: 127, signal: null })));
+    });
+  const problems: string[] = [];
+  const ok = await run("process.exit(0)");
+  if (ok.code !== 0) return [`the wrapper can't start a process (exit ${ok.code ?? ok.signal})`];
+  // 3 = connected, 0 = refused or unreachable.
+  const net = await run("const s=require('net').connect(443,'1.1.1.1');s.on('connect',()=>process.exit(3));s.on('error',()=>process.exit(0));setTimeout(()=>process.exit(0),5000)");
+  if (net.code === 3) problems.push("the network is reachable from the sandbox");
+  // Touch real pages until well past the limit; 3 = the allocation succeeded.
+  const bomb = await run(`const a=[];for(let i=0;i<${Math.ceil((mem * 3) / 16)};i++){const b=Buffer.alloc(16*1024*1024,1);a.push(b)}process.exit(3)`);
+  if (bomb.code === 3) problems.push(`a process could allocate ${mem * 3} MB with a ${mem} MB limit`);
+  const write = await run("try{require('fs').writeFileSync('/tmp/arthur-sandbox-probe','x');process.exit(3)}catch{process.exit(0)}");
+  if (write.code === 3) problems.push("the sandbox can write outside its job directory");
+  return problems;
 }

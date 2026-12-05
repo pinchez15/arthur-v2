@@ -141,6 +141,29 @@ describe("server mode flow", () => {
     await svc.abortUpload(A, other.uploadId);
   });
 
+  it("resume near the quota: the reservation carries over, and only exact-length parts count", async () => {
+    const size = 5 * 1024 * 1024 + 1000; // two parts at the 5 MiB test part size
+    const file = { name: "near-quota.csv", key: "key-near" };
+    const start = () => svc.startUpload(A, pid, { fileName: file.name, size, name: "near", options, consent: consent(size, file.name), fileKey: file.key });
+    const first = await start();
+    expect(first.partsTotal).toBe(2);
+    const st = fsStorage(process.env.ARTHUR_FS_STORAGE!);
+    const grant = async (n: number) => (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, first.uploadId, n, "http://localhost")).url).searchParams.get("t")!)!;
+    const g1 = await grant(1);
+    expect(g1.size).toBe(5 * 1024 * 1024);
+    expect((await grant(2)).size).toBe(1000);
+    await st.writePart(g1.multipartId, 1, Buffer.alloc(g1.size, 97), g1.size);
+    // Storage holding a short part 2 (written outside a grant) must not count as done.
+    await st.writePart(g1.multipartId, 2, Buffer.alloc(10, 97));
+
+    // A fresh file this size wouldn't fit any more, but this one is already reserved.
+    expect((await svc.planUpload(A, pid, size)).fits).toBe(false);
+    expect(await svc.planUpload(A, pid, size, file)).toMatchObject({ resuming: true, fits: true });
+    const again = await start();
+    expect(again).toMatchObject({ uploadId: first.uploadId, partsDone: [1] });
+    await svc.abortUpload(A, first.uploadId);
+  });
+
   it("scales the part size so any allowed file fits in S3's part limit", () => {
     expect(svc.partSizeFor(10 * 1024 * 1024, 16 * 1024 * 1024)).toBe(16 * 1024 * 1024);
     const big = 500 * 1024 ** 3;
@@ -181,6 +204,96 @@ describe("server mode flow", () => {
     const after = await svc.getProject(A, pid);
     expect(after.project.name).toBe("Renamed");
     expect(after.project.sources.length).toBe(1);
+  });
+
+  /** A server project with one ingested source, for user `who`. */
+  async function ingested(who: string, name: string) {
+    const p = emptyProject(name, "server");
+    await svc.createProject(who, p);
+    const plan = await svc.startUpload(who, p.id, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
+    const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(who, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
+    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv, g.size);
+    const { jobId } = await svc.completeUpload(who, plan.uploadId);
+    await runIngest(jobId);
+    const { project } = await svc.getProject(who, p.id);
+    return { pid: p.id, jobId, sourceId: plan.sourceId, table: project.sources.find((x) => x.id === plan.sourceId)?.table ?? "" };
+  }
+
+  it("admits queries atomically: concurrent requests can't share the last of today's query time", async () => {
+    const { pid: q, table } = await ingested(A, "Admission");
+    await asService((tx) => tx`UPDATE public.accounts SET query_ms_today = 0, usage_day = current_date WHERE owner = ${A}`);
+    // Room for one reservation of the 90 s deadline, not two.
+    process.env.ARTHUR_QUERY_MS_PER_DAY = String(100_000);
+    try {
+      const both = await Promise.allSettled([runProjectQuery(A, q, `SELECT count(*) FROM ${table}`), runProjectQuery(A, q, `SELECT count(*) FROM ${table}`)]);
+      expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: { status: 429 } });
+      // The winner is charged what it used, not the reservation, so the next query fits.
+      const [a] = await asService((tx) => tx<{ ms: string }[]>`SELECT query_ms_today AS ms FROM public.accounts WHERE owner = ${A}`);
+      expect(Number(a!.ms)).toBeLessThan(20_000);
+      await expect(runProjectQuery(A, q, `SELECT count(*) FROM ${table}`)).resolves.toBeTruthy();
+    } finally {
+      delete process.env.ARTHUR_QUERY_MS_PER_DAY;
+    }
+  });
+
+  it("caps concurrent queries per user on a worker", async () => {
+    const { pid: q, table } = await ingested(A, "Slots");
+    const { QUERY_SLOTS } = await import("./worker");
+    const all = await Promise.allSettled(Array.from({ length: QUERY_SLOTS.perUser + 1 }, () => runProjectQuery(A, q, `SELECT count(*) FROM ${table}`)));
+    expect(all.filter((r) => r.status === "rejected" && (r.reason as { status: number }).status === 429).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("exports a server table as CSV and Parquet through the sandbox, behind an expiring link", async () => {
+    const { exportProjectQuery } = await import("./worker");
+    const { verifyDownloadToken } = await import("./storage");
+    const { pid: q, table } = await ingested(A, "Export");
+    const sql = `SELECT major, score FROM ${table} ORDER BY __rid`;
+    const csvOut = await exportProjectQuery(A, q, sql, "csv", "http://localhost", "survey.csv");
+    expect(csvOut.rowCount).toBe(300);
+    const grant = verifyDownloadToken(new URL(csvOut.url).searchParams.get("d")!)!;
+    expect(grant.key.startsWith(keys.project(A, q))).toBe(true);
+    const { readFileSync } = await import("node:fs");
+    const text = readFileSync(fsStorage(process.env.ARTHUR_FS_STORAGE!).pathFor(grant.key), "utf8").split("\n");
+    expect(text[0]).toBe("major,score");
+    expect(text[1]).toBe("Math,50");
+    const pq = await exportProjectQuery(A, q, sql, "parquet", "http://localhost", "survey.parquet");
+    const pqKey = verifyDownloadToken(new URL(pq.url).searchParams.get("d")!)!.key;
+    expect(readFileSync(fsStorage(process.env.ARTHUR_FS_STORAGE!).pathFor(pqKey)).subarray(0, 4).toString()).toBe("PAR1");
+    // Another user can't export from this project, and a guarded query can't read files.
+    await expect(exportProjectQuery(B, q, sql, "csv", "http://localhost", "x.csv")).rejects.toMatchObject({ status: 404 });
+    await expect(exportProjectQuery(A, q, "SELECT * FROM read_csv('/etc/passwd')", "csv", "http://localhost", "x.csv")).rejects.toMatchObject({ status: 400 });
+    // A tampered link is refused.
+    expect(verifyDownloadToken(new URL(csvOut.url).searchParams.get("d")!.replace(/\.[^.]+$/, ".AAAA"))).toBeNull();
+  });
+
+  it("a query on a project deleted while it runs returns no rows", async () => {
+    const { pid: q, table } = await ingested(A, "Deleted mid-query");
+    const slow = runProjectQuery(A, q, `SELECT count(*) FROM ${table} a, ${table} b, ${table} c WHERE a.score + b.score > c.score`);
+    await svc.deleteProject(A, q);
+    await expect(slow).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuses to store a processed copy that doesn't fit the quota, and keeps nothing", async () => {
+    const C = "user_flow_c";
+    await asService(async (tx) => {
+      await tx`DELETE FROM public.projects WHERE owner = ${C}`;
+      await tx`DELETE FROM public.accounts WHERE owner = ${C}`;
+    });
+    // The start reservation (2 × size) fits; the real derived database (a DuckDB file is far larger than this small CSV) doesn't.
+    process.env.ARTHUR_QUOTA_BYTES = String(csv.length * 2);
+    try {
+      const r = await ingested(C, "Too big once processed");
+      const job = await svc.getJob(C, r.jobId);
+      expect(job.status).toBe("failed");
+      expect(job.error).toMatch(/doesn.t fit/);
+      const { readdirSync } = await import("node:fs");
+      const stored = readdirSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", keys.project(C, r.pid)), { recursive: true }).map(String);
+      expect(stored.filter((f) => f.endsWith("source.duckdb"))).toEqual([]);
+    } finally {
+      process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
+      await asService((tx) => tx`DELETE FROM public.projects WHERE owner = ${C}`);
+    }
   });
 
   it("a project deleted while its upload is queued publishes nothing", async () => {
