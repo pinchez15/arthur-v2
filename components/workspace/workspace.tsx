@@ -45,6 +45,7 @@ export function Workspace({ id: routeId }: { id: string }) {
           preview: be.preview,
           importFile: be.importFile,
           dropTable: be.dropTable,
+          replaceTable: be.replaceTable,
           hasTable: be.hasTable,
           persistent: be.persistent,
         };
@@ -55,6 +56,11 @@ export function Workspace({ id: routeId }: { id: string }) {
           p = { ...p, sources: p.sources.map((s) => (missing.includes(s.id) ? { ...s, status: "missing" as const } : s)) };
           setProject(p);
         }
+        // The saved manifest is the record of what exists: a table it doesn't name (an import or
+        // relink that crashed before the manifest saved) is dropped, so space isn't held by orphans.
+        const known = new Set(p.sources.map((s) => s.table));
+        const tables = await be.query("SELECT table_name FROM duckdb_tables() WHERE NOT temporary AND starts_with(table_name, 'src_')").catch(() => null);
+        for (const [t] of tables?.rows ?? []) if (typeof t === "string" && !known.has(t)) await be.dropTable(t).catch(() => {});
       } else {
         const sp = await loadServerProject(id);
         if (!sp) throw new Error("This project doesn't exist on this device or in your account.");

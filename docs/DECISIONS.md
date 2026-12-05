@@ -79,3 +79,45 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 - The server reports the parts storage already holds (`listParts`). The client skips them and says "Resuming: N of M parts were already uploaded". No second quota reservation is made.
 
 **Evidence.** `flow.test.ts`: "resumes a pending upload of the same file…" and "scales the part size…".
+
+## D22. Least-privilege database role and owner-bound storage keys
+
+**Decision.**
+- Every user request runs `SET LOCAL ROLE arthur_app` inside its transaction. RLS policies are scoped to the Clerk user id and attached to `arthur_app`. `authenticated` and `anon` have no grants, so the Supabase Data API can't reach user tables.
+- Storage keys are built only by `keys.*`. Each segment passes through `safe()`. Project ids must match the `prj_` shape. The worker refuses (`assertOwnedKey`) any object key outside `u/<owner>/<project>/`.
+- An ingest job reads only the upload bound to its owner, project and source with status `completed`.
+- Each derived file is written under `<job>-a<attempt>`. A worker that loses its lease removes its own folder and can't overwrite the winner.
+- In production the query sandbox refuses to run without the OS wrapper (`SANDBOX_WRAPPER`) unless `ARTHUR_ALLOW_UNWRAPPED_SANDBOX=1` is set on purpose.
+
+**Evidence.** `rls.test.ts` (the Data API role is denied); `flow.test.ts` (forged ingest, project-id shape, lease loss); `sandbox.test.ts` (wrapper required).
+
+## D23. Lifecycle sweeps and durable purges
+
+**Decision.**
+- Deleting a project or source writes a `purges` row in the same transaction (a BEFORE DELETE trigger). The worker removes the storage prefix, aborts listed multipart uploads and evicts cached copies. A purge is retried until it succeeds, so a crash never leaves orphans.
+- Once a minute the worker:
+  - gives up on jobs that failed 3 attempts;
+  - expires open uploads past their deadline (it aborts the multipart, deletes the uploading source and recomputes the quota);
+  - retires projects unopened for longer than `last_opened_at + retention_days`, the retention shown at consent (PRD §7.1);
+  - evicts stale worker cache files.
+
+**Evidence.** `flow.test.ts`: "durable purge", "lifecycle", "cache eviction".
+
+## D24. Size-bound part grants, streamed derived files, quota counts what is stored
+
+**Decision.**
+- Each part grant is for an exact byte length. On S3, `content-length` is a signed header of the presigned URL. In development the HMAC token carries the size, and the dev endpoint refuses a part of any other length and leaves no partial file. A client can't use a grant to store more than it reserved.
+- Derived databases are streamed to storage, never read into memory. Files up to 4 GiB go as one PUT; larger files go as a multipart upload in 256 MiB parts, aborted on failure.
+- Quota counts the original plus the derived database. `public.storage_used(owner)` is the single definition, used at every recompute. Starting an upload reserves 2 × size as an estimate of the derived copy. Ingest replaces the estimate with the real `derived_size`. The consent screen applies the same 2 × rule and says so.
+
+**Evidence.** `storage.test.ts`: "a part of the wrong length is refused…", "a presigned part URL signs its content-length"; `flow.test.ts`: reservation released on abort.
+
+## D25. One native value converter; story points keep their filtered state; relink identity
+
+**Decision.**
+- `nativeCell` in `lib/engine/result.ts` is the only conversion from node-api values. NativeEngine and the sandbox child both use it.
+- A story point saved from a sheet snapshots the sheet's filters ("saved filtered state", PRD §7.7). The point shows that state and lists its filters, whatever the sheet shows later.
+- Every local file gets a relink identity. Files up to 256 MiB get a full SHA-256; larger files get the sampled content key from D21. A relink whose columns match but whose contents differ succeeds, with a warning that steps and charts now run on the new data.
+- On open, tables in the browser database that the manifest doesn't name (left by a crashed import) are dropped.
+
+**Evidence.** `sandbox.test.ts`: "returns exactly what NativeEngine returns, type by type"; `e2e/relink.spec.ts`.

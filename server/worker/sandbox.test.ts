@@ -102,6 +102,20 @@ describe("sandboxed query execution", () => {
     }
   });
 
+  it("returns exactly what NativeEngine returns, type by type", async () => {
+    const sql = "SELECT TIMESTAMP '2024-01-02 03:04:05.123456' AS t, TIMESTAMP_NS '2024-01-02 03:04:05.123456789' AS tn, TIMESTAMPTZ '2024-01-02 03:04:05.1+00' AS z, DATE '0044-03-15' AS d, 1.25::DECIMAL(5,2) AS dec, 12345678901234567890::HUGEINT AS h, 3::BIGINT AS b, NULL AS n, 'x' AS s, true AS bo";
+    const r = await run(sql);
+    const { NativeEngine } = await import("@/lib/engine/native");
+    const e = await NativeEngine.open();
+    const n = await e.query(sql);
+    e.close();
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.rows).toEqual(n.rows);
+      expect(r.columns).toEqual(n.columns);
+    }
+  });
+
   it("refuses to run without the OS wrapper when one is required", async () => {
     process.env.ARTHUR_REQUIRE_SANDBOX_WRAPPER = "1";
     try {

@@ -5,7 +5,7 @@ import { DuckDBInstance, type DuckDBConnection, DuckDBTimestampTZValue } from "@
 DuckDBTimestampTZValue.timezoneOffsetInMinutes = 0;
 import type { Column } from "@/lib/model/schema";
 import { toColumnType } from "@/lib/query/types";
-import { normalizeValue, type QueryResult } from "./result";
+import { nativeCell, type QueryResult } from "./result";
 
 export class NativeEngine {
   private constructor(
@@ -33,7 +33,7 @@ export class NativeEngine {
       const rawType = types[i]!.toString();
       return { name, type: toColumnType(rawType), rawType };
     });
-    const rows = reader.getRows().map((r) => r.map((v) => normalizeValue(jsValue(v))));
+    const rows = reader.getRows().map((r) => r.map(nativeCell));
     return { columns, rows };
   }
 
@@ -47,11 +47,3 @@ export class NativeEngine {
   }
 }
 
-function jsValue(v: unknown): unknown {
-  if (v === null || v === undefined) return null;
-  if (typeof v !== "object") return v;
-  // DuckDB value wrappers (dates, decimals, timestamps) stringify to their SQL text form.
-  const anyV = v as { toString(): string; toDouble?: () => number };
-  if (typeof anyV.toDouble === "function") return anyV.toDouble();
-  return anyV.toString();
-}

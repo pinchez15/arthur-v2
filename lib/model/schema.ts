@@ -220,7 +220,7 @@ export type Worksheet = z.infer<typeof Worksheet>;
 export const StoryPoint = z.object({
   id: z.string(),
   worksheetId: z.string(),
-  /** Extra filters captured for this point, on top of the worksheet's own. */
+  /** The sheet's filters when the point was saved (PRD §7.7 "saved filtered state"). When present, the point shows this state instead of the sheet's current filters. */
   filters: z.array(WorksheetFilter).default([]),
   title: z.string(),
   text: z.string().default(""),

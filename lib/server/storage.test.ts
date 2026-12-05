@@ -46,9 +46,29 @@ describe("fs storage", () => {
 
   it("part tokens are signed, scoped and expire", () => {
     const mid = "a".repeat(32);
-    expect(verifyPartToken(signPartToken(mid, 3, Date.now() + 1000))).toEqual({ multipartId: mid, part: 3 });
-    expect(verifyPartToken(signPartToken(mid, 3, Date.now() - 1))).toBeNull();
-    const t = signPartToken(mid, 3, Date.now() + 1000);
+    expect(verifyPartToken(signPartToken(mid, 3, Date.now() + 1000, 5_000_000))).toEqual({ multipartId: mid, part: 3, size: 5_000_000 });
+    expect(verifyPartToken(signPartToken(mid, 3, Date.now() - 1, 10))).toBeNull();
+    const t = signPartToken(mid, 3, Date.now() + 1000, 10);
     expect(verifyPartToken(t.replace(".3.", ".4."))).toBeNull();
+    // The size is part of the signature: a grant for 10 bytes can't be stretched.
+    expect(verifyPartToken(t.replace(".10.", ".99999."))).toBeNull();
+  });
+
+  it("a part of the wrong length is refused and leaves nothing behind", async () => {
+    const os = await import("node:os");
+    const { mkdtempSync, readdirSync } = await import("node:fs");
+    const root = mkdtempSync(path.join(os.tmpdir(), "arthur-part-"));
+    const st = fsStorage(root);
+    const mid = await st.createMultipart("u/x/prj_abcdef/src_1/r1/original");
+    await expect(st.writePart(mid, 1, Buffer.from("123456"), 5)).rejects.toThrow(/size/);
+    await expect(st.writePart(mid, 1, Buffer.from("1234"), 5)).rejects.toThrow(/size/);
+    await st.writePart(mid, 1, Buffer.from("12345"), 5);
+    expect(await st.listParts("", mid)).toHaveLength(1);
+    expect(readdirSync(path.join(root, "multipart", mid)).filter((f) => f.endsWith(".partial"))).toHaveLength(0);
+  });
+
+  it("a presigned part URL signs its content-length", () => {
+    const u = presign({ method: "PUT", url: new URL("https://s3.example.com/b/k?partNumber=1&uploadId=x"), accessKeyId: "AK", secretAccessKey: "SK", region: "us-east-1", expires: 900, now: new Date("2026-01-01T00:00:00Z"), headers: { "Content-Length": "5242880" } });
+    expect(new URL(u).searchParams.get("X-Amz-SignedHeaders")).toBe("content-length;host");
   });
 });

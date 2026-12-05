@@ -6,7 +6,7 @@ import { DuckDBInstance, DuckDBTimestampTZValue } from "@duckdb/node-api";
 // Print TIMESTAMPTZ in UTC, as the browser does, whatever the host zone (stack-v2 parity).
 DuckDBTimestampTZValue.timezoneOffsetInMinutes = 0;
 import { checkSerialized, precheck, serializeProbe } from "../../lib/query/guard.ts";
-import { normalizeValue } from "../../lib/engine/result.ts";
+import { nativeCell } from "../../lib/engine/result.ts";
 import { toColumnType } from "../../lib/query/types.ts";
 
 interface Job {
@@ -94,7 +94,7 @@ async function main() {
   const raw = reader.getRows();
   const truncated = raw.length > job.limits.maxRows;
   const rows = raw.slice(0, job.limits.maxRows).map((r) =>
-    r.map((v) => normalizeValue(v !== null && typeof v === "object" ? ("toDouble" in (v as object) ? (v as { toDouble(): number }).toDouble() : String(v)) : v)),
+    r.map(nativeCell),
   );
   out({
     ok: true,

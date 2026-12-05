@@ -105,7 +105,9 @@ export async function runIngest(jobId?: string): Promise<boolean> {
       if (!held) throw new LeaseLost();
       const [live] = await tx`SELECT 1 FROM public.sources WHERE id = ${source.id} FOR UPDATE`;
       if (!live) throw new LeaseLost();
-      await tx`UPDATE public.sources SET status = 'ready', derived_key = ${derived}, table_name = ${table}, updated_at = now() WHERE id = ${source.id}`;
+      await tx`UPDATE public.sources SET status = 'ready', derived_key = ${derived}, derived_size = ${statSync(path.join(dir, "source.duckdb")).size}, table_name = ${table}, updated_at = now() WHERE id = ${source.id}`;
+      // Replace the 2 × size estimate with what is actually stored.
+      await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${job.owner}) WHERE owner = ${job.owner}`;
       const [p] = await tx<{ manifest: Project }[]>`SELECT manifest FROM public.projects WHERE id = ${job.project_id} FOR UPDATE`;
       if (p) {
         const m = p.manifest;
@@ -225,7 +227,7 @@ export async function runLifecycle(): Promise<{ reaped: number; expired: number;
     await asService(async (tx) => {
       await tx`DELETE FROM public.sources WHERE id = ANY(${expired.map((u) => u.source_id)}) AND status = 'uploading'`;
       for (const owner of new Set(expired.map((u) => u.owner)))
-        await tx`UPDATE public.accounts SET bytes_reserved = (SELECT coalesce(sum(size), 0) FROM public.sources WHERE owner = ${owner} AND status <> 'deleted') WHERE owner = ${owner}`;
+        await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${owner}) WHERE owner = ${owner}`;
     });
   const retired = await asService((tx) => tx`DELETE FROM public.projects WHERE last_opened_at < now() - make_interval(days => retention_days) RETURNING id`);
   return { reaped, expired: expired.length, retired: retired.length };

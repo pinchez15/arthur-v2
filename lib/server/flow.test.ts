@@ -235,7 +235,8 @@ describe("server mode flow", () => {
     expect(await asService((tx) => tx`SELECT 1 FROM public.uploads WHERE id = ${plan.uploadId}`)).toHaveLength(0);
     expect(await asService((tx) => tx`SELECT 1 FROM public.sources WHERE id = ${plan.sourceId}`)).toHaveLength(0);
     const after = await asService((tx) => tx<{ b: string }[]>`SELECT bytes_reserved AS b FROM public.accounts WHERE owner = ${A}`);
-    expect(Number(after[0]!.b)).toBe(Number(before[0]!.b) - csv.length);
+    // The upload's reservation (original + derived estimate) is released.
+    expect(Number(after[0]!.b)).toBe(Number(before[0]!.b) - csv.length * 2);
     // Not opened for longer than its retention period: retired, and its files queued for purge.
     await asService((tx) => tx`UPDATE public.projects SET last_opened_at = now() - make_interval(days => retention_days + 1) WHERE id = ${p4.id}`);
     expect((await runLifecycle()).retired).toBe(1);

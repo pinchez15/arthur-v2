@@ -151,9 +151,11 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
     if (onServerContinue) return onServerContinue({ file, options: opts, name: name.trim() || file.name });
     setImporting({ started: Date.now() });
     try {
-      const { datasetId } = await importLocalFile(file, opts, { name: name.trim() || file.name, stored: store, replaceSourceId: relink?.id });
+      const { datasetId, contentChanged } = await importLocalFile(file, opts, { name: name.trim() || file.name, stored: store, replaceSourceId: relink?.id });
       // The profile that opens next is the confirmation; a toast would cover it.
-      if (relink) toast.success(`Relinked ${relink.name}`);
+      if (relink && contentChanged)
+        toast.warning(`Relinked ${relink.name}, but this file's contents differ from the original. Your steps and charts now use the new data; check the profile and your charts.`, { duration: 10_000 });
+      else if (relink) toast.success(`Relinked ${relink.name}: the same file as before`);
       setView({ kind: "data", datasetId, tab: "profile" });
     } catch (e) {
       toast.error(friendlyError(e), { duration: 8000 });

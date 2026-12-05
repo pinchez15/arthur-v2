@@ -24,3 +24,16 @@ export function normalizeValue(v: unknown): Cell {
 export function rowsToObjects(r: QueryResult): Record<string, Cell>[] {
   return r.rows.map((row) => Object.fromEntries(r.columns.map((c, i) => [c.name, row[i] ?? null])));
 }
+
+/**
+ * A value from @duckdb/node-api as a Cell. The one conversion every native path uses (NativeEngine
+ * and the sandbox child), so server results can't drift from each other: DuckDB value wrappers
+ * with a numeric form (decimals, hugeints) become numbers; dates, timestamps and the rest use their
+ * SQL text form, which the browser converter reproduces exactly (lib/engine/temporal.ts).
+ */
+export function nativeCell(v: unknown): Cell {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== "object") return normalizeValue(v);
+  const w = v as { toString(): string; toDouble?: () => number };
+  return normalizeValue(typeof w.toDouble === "function" ? w.toDouble() : w.toString());
+}

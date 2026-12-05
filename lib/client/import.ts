@@ -3,12 +3,17 @@
 import type { Column, ImportOptions, Source } from "@/lib/model/schema";
 import { newId } from "@/lib/model/schema";
 import { useWorkspace } from "@/lib/store/workspace";
+import { fileKey } from "@/lib/client/upload";
 
+/**
+ * The file's identity for relinking. Files up to 256 MiB get a full SHA-256. Larger ones get a
+ * sampled key ("k:" + SHA-256 of the first and last MiB, the size and the mtime), so every
+ * file has one and a different file is still noticed.
+ */
 export async function sha256(file: File): Promise<string | undefined> {
-  // Hashing very large files in the main thread is slow; fingerprint by streaming in chunks only up to 256 MB.
-  if (file.size > 256 * 1024 * 1024 || !crypto.subtle) return undefined;
-  const buf = await file.arrayBuffer();
-  const h = await crypto.subtle.digest("SHA-256", buf);
+  if (!crypto.subtle) return undefined;
+  if (file.size > 256 * 1024 * 1024) return `k:${await fileKey(file)}`;
+  const h = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -16,7 +21,7 @@ export function tableNameFor(sourceId: string) {
   return `src_${sourceId.replace(/^src_/, "")}`;
 }
 
-export async function importLocalFile(file: File, options: ImportOptions, opts: { name?: string; stored?: boolean; replaceSourceId?: string } = {}): Promise<{ sourceId: string; datasetId: string }> {
+export async function importLocalFile(file: File, options: ImportOptions, opts: { name?: string; stored?: boolean; replaceSourceId?: string } = {}): Promise<{ sourceId: string; datasetId: string; contentChanged?: boolean }> {
   const ws = useWorkspace.getState();
   const engine = ws.engine;
   if (!engine?.importFile) throw new Error("The data engine isn't ready yet.");
@@ -78,7 +83,9 @@ export async function importLocalFile(file: File, options: ImportOptions, opts: 
     { audit: { datasetId, action: existing ? "relink" : "import", op: "import", summary: `${existing ? "Re-imported" : "Imported"} ${file.name} (${rowCount.toLocaleString()} rows, ${columns.length} columns)`, rowsBefore: null, rowsAfter: rowCount, reversible: false } },
   );
   ws.bumpData();
-  return { sourceId, datasetId };
+  // Same columns, different content: the steps and charts now run on the new data, and the student should know.
+  const contentChanged = !!existing?.sha256 && !!hash && existing.sha256 !== hash;
+  return { sourceId, datasetId, contentChanged };
 }
 
 export const COMMON_NULLS = ["NA", "N/A", "n/a", "null", "NULL", "None", "-", "."];

@@ -18,7 +18,8 @@ export interface PartGrant {
 export interface Storage {
   kind: "s3" | "fs";
   createMultipart(key: string): Promise<string>;
-  grantPart(key: string, multipartId: string, part: number, origin: string): Promise<PartGrant>;
+  /** A grant for exactly `size` bytes: storage rejects a part of any other length. */
+  grantPart(key: string, multipartId: string, part: number, origin: string, size: number): Promise<PartGrant>;
   /** Returns the parts the store holds, so completion can verify every part arrived. */
   listParts(key: string, multipartId: string): Promise<{ part: number; etag: string; size: number }[]>;
   completeMultipart(key: string, multipartId: string, parts: { part: number; etag: string }[]): Promise<void>;
@@ -26,6 +27,12 @@ export interface Storage {
   download(key: string, toFile: string): Promise<void>;
   upload(key: string, fromFile: string): Promise<void>;
   removePrefix(prefix: string): Promise<void>;
+}
+
+export class PartSizeError extends Error {
+  constructor() {
+    super("This part isn't the size the upload expects.");
+  }
 }
 
 let cached: Storage | null = null;
@@ -47,22 +54,22 @@ const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
 
 const tokenSecret = () => process.env.ARTHUR_DEV_SECRET ?? "arthur-dev-only-secret";
 
-export function signPartToken(multipartId: string, part: number, expires: number): string {
-  const body = `${multipartId}.${part}.${expires}`;
+export function signPartToken(multipartId: string, part: number, expires: number, size: number): string {
+  const body = `${multipartId}.${part}.${size}.${expires}`;
   return `${body}.${createHmac("sha256", tokenSecret()).update(body).digest("base64url")}`;
 }
 
-export function verifyPartToken(token: string): { multipartId: string; part: number } | null {
-  const [mid, part, exp, sig] = token.split(".");
-  if (!mid || !part || !exp || !sig) return null;
-  const expected = createHmac("sha256", tokenSecret()).update(`${mid}.${part}.${exp}`).digest("base64url");
+export function verifyPartToken(token: string): { multipartId: string; part: number; size: number } | null {
+  const [mid, part, size, exp, sig] = token.split(".");
+  if (!mid || !part || !size || !exp || !sig) return null;
+  const expected = createHmac("sha256", tokenSecret()).update(`${mid}.${part}.${size}.${exp}`).digest("base64url");
   if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   if (Number(exp) < Date.now()) return null;
-  if (!/^[a-f0-9]{32}$/.test(mid) || !/^\d{1,5}$/.test(part)) return null;
-  return { multipartId: mid, part: Number(part) };
+  if (!/^[a-f0-9]{32}$/.test(mid) || !/^\d{1,5}$/.test(part) || !/^\d{1,12}$/.test(size)) return null;
+  return { multipartId: mid, part: Number(part), size: Number(size) };
 }
 
-export function fsStorage(root: string): Storage & { writePart(multipartId: string, part: number, body: ReadableStream<Uint8Array> | Buffer): Promise<void> } {
+export function fsStorage(root: string): Storage & { writePart(multipartId: string, part: number, body: ReadableStream<Uint8Array> | Buffer, expectedSize?: number): Promise<void> } {
   const obj = (key: string) => {
     const p = path.resolve(root, "objects", key);
     if (!p.startsWith(path.resolve(root, "objects") + path.sep)) throw new Error("bad key");
@@ -76,15 +83,31 @@ export function fsStorage(root: string): Storage & { writePart(multipartId: stri
       mkdirSync(mpDir(mid), { recursive: true });
       return mid;
     },
-    async grantPart(_key, mid, part, origin) {
-      return { url: `${origin}/api/dev-storage?t=${encodeURIComponent(signPartToken(mid, part, Date.now() + 15 * 60_000))}` };
+    async grantPart(_key, mid, part, origin, size) {
+      return { url: `${origin}/api/dev-storage?t=${encodeURIComponent(signPartToken(mid, part, Date.now() + 15 * 60_000, size))}` };
     },
-    async writePart(mid, part, body) {
+    async writePart(mid, part, body, expectedSize?: number) {
       const dir = mpDir(mid);
       statSync(dir); // throws if the upload was aborted or never created
       const tmp = path.join(dir, `${part}.partial`);
       const src = Buffer.isBuffer(body) ? Readable.from(body) : Readable.fromWeb(body as import("node:stream/web").ReadableStream);
-      await pipeline(src, createWriteStream(tmp));
+      // Like a signed content-length on S3: a part of any other length is refused.
+      let bytes = 0;
+      const { Transform } = await import("node:stream");
+      const count = new Transform({
+        transform(chunk: Buffer, _e, cb) {
+          bytes += chunk.length;
+          if (expectedSize !== undefined && bytes > expectedSize) return cb(new PartSizeError());
+          cb(null, chunk);
+        },
+      });
+      try {
+        await pipeline(src, count, createWriteStream(tmp));
+        if (expectedSize !== undefined && bytes !== expectedSize) throw new PartSizeError();
+      } catch (e) {
+        rmSync(tmp, { force: true });
+        throw e;
+      }
       renameSync(tmp, path.join(dir, String(part)));
     },
     async listParts(_key, mid) {
@@ -109,7 +132,7 @@ export function fsStorage(root: string): Storage & { writePart(multipartId: stri
     },
     async upload(key, from) {
       mkdirSync(path.dirname(obj(key)), { recursive: true });
-      await writeFile(obj(key), await readFile(from));
+      await pipeline(createReadStream(from), createWriteStream(obj(key)));
     },
     async removePrefix(prefix) {
       rmSync(obj(prefix.replace(/\/$/, "")), { recursive: true, force: true });
@@ -137,7 +160,7 @@ function signingKey(secret: string, date: string, region: string) {
 }
 
 /** SigV4 query-string presign (UNSIGNED-PAYLOAD). Exported for the AWS reference-vector test. */
-export function presign(o: { method: string; url: URL; accessKeyId: string; secretAccessKey: string; region: string; expires: number; now: Date }): string {
+export function presign(o: { method: string; url: URL; accessKeyId: string; secretAccessKey: string; region: string; expires: number; now: Date; headers?: Record<string, string> }): string {
   const amzDate = o.now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const date = amzDate.slice(0, 8);
   const scope = `${date}/${o.region}/s3/aws4_request`;
@@ -146,9 +169,11 @@ export function presign(o: { method: string; url: URL; accessKeyId: string; secr
   q.set("X-Amz-Credential", `${o.accessKeyId}/${scope}`);
   q.set("X-Amz-Date", amzDate);
   q.set("X-Amz-Expires", String(o.expires));
-  q.set("X-Amz-SignedHeaders", "host");
+  const hs = Object.entries({ ...Object.fromEntries(Object.entries(o.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v.trim()])), host: o.url.host }).sort(([a], [b]) => (a < b ? -1 : 1));
+  const signedHeaders = hs.map(([k]) => k).join(";");
+  q.set("X-Amz-SignedHeaders", signedHeaders);
   const canonQuery = [...q.entries()].map(([k, v]): [string, string] => [enc(k), enc(v)]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("&");
-  const canon = [o.method, encPath(o.url.pathname), canonQuery, `host:${o.url.host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const canon = [o.method, encPath(o.url.pathname), canonQuery, hs.map(([k, v]) => `${k}:${v}\n`).join(""), signedHeaders, "UNSIGNED-PAYLOAD"].join("\n");
   const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canon)].join("\n");
   const sig = createHmac("sha256", signingKey(o.secretAccessKey, date, o.region)).update(toSign).digest("hex");
   return `${o.url.origin}${encPath(o.url.pathname)}?${canonQuery}&X-Amz-Signature=${sig}`;
@@ -178,8 +203,9 @@ function s3Storage(): Storage {
       if (!id) throw new Error("Storage did not return an upload id");
       return id;
     },
-    async grantPart(key, mid, part) {
-      return { url: signed("PUT", url(key, `?partNumber=${part}&uploadId=${enc(mid)}`)) };
+    async grantPart(key, mid, part, _origin, size) {
+      // content-length is a signed header, so S3 refuses a part of any other length.
+      return { url: presign({ method: "PUT", url: url(key, `?partNumber=${part}&uploadId=${enc(mid)}`), accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, region: c.region, expires: 900, now: new Date(), headers: { "content-length": String(size) } }) };
     },
     async listParts(key, mid) {
       const xml = await (await call("GET", url(key, `?uploadId=${enc(mid)}&max-parts=10000`))).text();
@@ -200,7 +226,28 @@ function s3Storage(): Storage {
       await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(to));
     },
     async upload(key, from) {
-      await call("PUT", url(key), await readFile(from));
+      // Stream from disk: a derived database can be gigabytes, so it is never read into memory.
+      // Up to 4 GiB goes in one PUT; larger files go as a multipart upload of 256 MiB parts.
+      const size = statSync(from).size;
+      const body = (start = 0, end = size - 1) => Readable.toWeb(createReadStream(from, { start, end })) as unknown as BodyInit;
+      if (size <= 4 * 1024 ** 3) {
+        await call("PUT", url(key), body(), { "content-length": String(size) });
+        return;
+      }
+      const PART = 256 * 1024 * 1024;
+      const mid = await this.createMultipart(key);
+      try {
+        const parts: { part: number; etag: string }[] = [];
+        for (let n = 1, off = 0; off < size; n++, off += PART) {
+          const end = Math.min(size, off + PART) - 1;
+          const res = await call("PUT", url(key, `?partNumber=${n}&uploadId=${enc(mid)}`), body(off, end), { "content-length": String(end - off + 1) });
+          parts.push({ part: n, etag: res.headers.get("etag") ?? "" });
+        }
+        await this.completeMultipart(key, mid, parts);
+      } catch (e) {
+        await this.abortMultipart(key, mid);
+        throw e;
+      }
     },
     async removePrefix(prefix) {
       for (;;) {

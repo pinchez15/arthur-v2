@@ -78,7 +78,7 @@ export async function deleteProject(uid: string, projectId: string): Promise<voi
   // Rows are gone, and the delete trigger queued a durable purge of the files (D18). Remove them
   // now too, so the space comes back at once; if this fails, the worker's sweep finishes the job.
   await storage().removePrefix(keys.project(row.owner, projectId)).catch(() => {});
-  await asUser(uid, (tx) => tx`UPDATE public.accounts SET bytes_reserved = (SELECT coalesce(sum(size), 0) FROM public.sources WHERE status <> 'deleted')`);
+  await asUser(uid, (tx) => tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${uid})`);
 }
 
 // ---------------------------------------------------------------- uploads
@@ -91,7 +91,7 @@ export async function planUpload(uid: string, projectId: string, size: number) {
     const [a] = await tx<{ bytes_reserved: string }[]>`SELECT bytes_reserved FROM public.accounts`;
     const used = Number(a?.bytes_reserved ?? 0);
     const quotaLeft = Math.max(0, L.quotaBytes - used);
-    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, fits: size <= L.maxFileBytes && size <= quotaLeft };
+    return { destination: destinationLabel(), retentionDays: L.retentionDays, maxBytes: L.maxFileBytes, quotaLeft, fits: size <= L.maxFileBytes && size * 2 <= quotaLeft };
   });
 }
 
@@ -146,7 +146,8 @@ export async function startUpload(uid: string, projectId: string, body: unknown)
     if (!p) throw new ApiError(404, "Project not found.");
     // Reserve quota atomically before any bytes move.
     await tx`INSERT INTO public.accounts (owner) VALUES (${uid}) ON CONFLICT (owner) DO NOTHING`;
-    const [r] = await tx`UPDATE public.accounts SET bytes_reserved = bytes_reserved + ${b.size} WHERE bytes_reserved + ${b.size} <= ${L.quotaBytes} RETURNING bytes_reserved`;
+    // Reserve the original and an estimate of its derived copy (2 × size), atomically.
+    const [r] = await tx`UPDATE public.accounts SET bytes_reserved = bytes_reserved + ${b.size * 2} WHERE bytes_reserved + ${b.size * 2} <= ${L.quotaBytes} RETURNING bytes_reserved`;
     if (!r) throw new ApiError(413, `This upload would go over your ${fmtBytes(L.quotaBytes)} storage limit. Delete a server project to make room.`);
     await tx`INSERT INTO public.sources (id, project_id, file_name, size, object_key, status) VALUES (${sourceId}, ${projectId}, ${b.fileName}, ${b.size}, ${objectKey}, 'uploading')`;
     await tx`INSERT INTO public.uploads (id, project_id, source_id, object_key, size, part_size, parts_total, consent, file_name, dataset_name, options, file_key)
@@ -169,6 +170,7 @@ interface UploadRow {
   multipart_id: string | null;
   object_key: string;
   size: string;
+  part_size: string;
   parts_total: number;
   status: string;
   expires_at: Date;
@@ -186,7 +188,8 @@ async function openUpload(uid: string, uploadId: string): Promise<UploadRow> {
 export async function grantPart(uid: string, uploadId: string, part: number, origin: string) {
   const u = await openUpload(uid, uploadId);
   if (!Number.isInteger(part) || part < 1 || part > u.parts_total) throw new ApiError(400, "Invalid part number.");
-  return storage().grantPart(u.object_key, u.multipart_id!, part, origin);
+  const size = part < u.parts_total ? Number(u.part_size) : Number(u.size) - Number(u.part_size) * (u.parts_total - 1);
+  return storage().grantPart(u.object_key, u.multipart_id!, part, origin, size);
 }
 
 export async function completeUpload(uid: string, uploadId: string): Promise<{ jobId: string }> {
@@ -209,8 +212,8 @@ export async function abortUpload(uid: string, uploadId: string): Promise<void> 
   if (!u) return;
   if (u.multipart_id) await storage().abortMultipart(u.object_key, u.multipart_id);
   await asUser(uid, async (tx) => {
-    if (u.status === "open") await tx`UPDATE public.accounts SET bytes_reserved = greatest(0, bytes_reserved - ${Number(u.size)})`;
     await tx`DELETE FROM public.sources WHERE id = ${u.source_id} AND status = 'uploading'`;
+    await tx`UPDATE public.accounts SET bytes_reserved = public.storage_used(${uid})`;
   });
 }
 

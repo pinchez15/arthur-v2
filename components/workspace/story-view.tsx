@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDown, ArrowUp, BookOpenText, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { useChart } from "@/lib/client/use-chart";
 import type { StoryPoint, Worksheet } from "@/lib/model/schema";
 import { ChartCanvas } from "./sheet/chart-canvas";
 import { CHART_ICON } from "./sheet/chart-icons";
-import { methodLine } from "@/lib/query/chart";
+import { methodLine, describeFilter } from "@/lib/query/chart";
 import { ChartNumbersDialog } from "./sheet/chart-numbers";
 
 export function StoryView() {
@@ -88,7 +88,7 @@ export function StoryView() {
                       </Button>
                     </div>
                     <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-                      {w ? <PointChart w={w} /> : <p className="grid h-56 place-items-center rounded-md bg-canvas-soft text-body-sm text-body">This sheet was deleted.</p>}
+                      {w ? <PointChart w={w} filters={pt.filters} /> : <p className="grid h-56 place-items-center rounded-md bg-canvas-soft text-body-sm text-body">This sheet was deleted.</p>}
                       <PointText pt={pt} />
                     </div>
                   </motion.li>
@@ -102,8 +102,11 @@ export function StoryView() {
   );
 }
 
-function PointChart({ w }: { w: Worksheet }) {
-  const chart = useChart(w);
+function PointChart({ w, filters }: { w: Worksheet; filters: Worksheet["filters"] }) {
+  // A point can hold a saved filtered state (PRD §7.7): it shows the filters it was saved with,
+  // whatever the sheet's filters are now.
+  const shown = useMemo(() => (filters.length ? { ...w, filters } : w), [w, filters]);
+  const chart = useChart(shown);
   const [numbers, setNumbers] = useState(false);
   const setView = useWorkspace((s) => s.setView);
   return (
@@ -113,6 +116,7 @@ function PointChart({ w }: { w: Worksheet }) {
         <div className="min-w-0">
           <p className="text-caption font-medium">{chart.query?.labels.title ?? w.name}</p>
           {methodLine(chart.query?.labels, chart.values) && <p className="font-mono text-caption text-body">{methodLine(chart.query?.labels, chart.values)}</p>}
+          {filters.length > 0 && <p className="text-caption text-body">Saved with filter{filters.length === 1 ? "" : "s"}: {filters.map(describeFilter).join("; ")}</p>}
           {chart.truncated && <p className="text-caption text-warning-deep">Shows the first 5,000 marks, as on the sheet. Filter the sheet to show all of them.</p>}
         </div>
         <span className="flex items-center gap-3">
