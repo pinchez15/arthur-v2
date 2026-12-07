@@ -65,8 +65,8 @@ function codex(prompt, outFile, { schema, images = [] } = {}) {
 function context() {
   return [
     "# Product context",
-    "The product is **Arthur**, a hosted, solo data visualization and storytelling web app with a local (browser) and a server compute path.",
-    "Primary audiences: college students on statistics/data-viz assignments, and professionals. The PRD below is the source of truth for every decision.",
+    "The product is **Arthur**, a data storytelling app whose core is a deterministic story method engine (lib/story/), with a local (browser) and a server compute path.",
+    "Audiences: students and teachers, professionals, and AI agents calling Arthur over MCP. The PRD below is the source of truth for every decision.",
     "Studio defaults (pnpm, Next.js App Router, TypeScript, Clerk, Supabase Postgres + Storage with RLS, Inngest, Tailwind, shadcn/ui, Vercel) apply unless the PRD needs otherwise.",
     "", "## PRD", read(path.join(ROOT, "docs/PRD.md")),
     "", "## Rubric", read(path.join(HC, "rubric.md")),

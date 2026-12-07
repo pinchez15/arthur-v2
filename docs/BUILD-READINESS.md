@@ -1,5 +1,14 @@
 # Build readiness
 
+## Open questions from the story engine climb (2026-12-06)
+
+For Nate. The engine works either way; these are wording and scope calls the PRD v2 doesn't settle.
+
+1. **`story.headlines` scope.** §7.9's table says a point's headline is flagged when it is "empty or is the default chart title". The engine also flags headlines that only name fields ("Mass by island over time"), using the same classifier as `title.takeaway`, at medium severity. Proposal: widen the §7.9 row to say so.
+2. **Grouped bars.** v1 draws a bar chart with a Color field as overlapping bars (no offset). Story style now draws them side by side with labels along the largest group. Proposal: make side-by-side the standard theme too, as a separate change, since it changes v1 output and export fingerprints.
+3. **No-focus color.** With no focus and at most five series, story style draws every series in the accent and names them with direct labels. Past five, it falls back to a gray ramp with the legend, and the check flags too many colors. Confirm that the accent, not gray, is the "one color" §7.9 means.
+
+
 What has to be settled before the first line of app code, after the PRD update of 2026-12-04.
 
 ## What the PRD update changed

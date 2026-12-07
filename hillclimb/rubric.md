@@ -4,7 +4,7 @@ The judge scores each criterion 0–10. The harness computes the total from the 
 
 | id | weight | criterion | what a 10 looks like | PRD refs |
 |---|---|---|---|---|
-| C1 | 2 | **PRD fidelity** | Does what the PRD asks, in the priority it asks (P0 before P1). Cites sections. Builds nothing listed as a non-goal or deferred (sharing, collaboration, dashboards, story presentations). | §4, §7, §11 |
+| C1 | 2 | **PRD fidelity** | Does what the PRD asks, in the priority it asks (P0 before P1). Cites sections. Builds nothing listed as a non-goal (§4: co-editing, dashboards, generated conclusions for learners) and respects the §11 build order. | §4, §7, §11 |
 | C2 | 2 | **Correctness** | Fixes the stated issue at its root cause, not the symptom. Handles the edge cases named in the problem. No regressions. | — |
 | C3 | 1 | **Transparent compute and privacy** | Local mode never uploads, needs no account and reopens offline. Server mode uploads only after consent that shows destination, size and retention. The active mode is always visible. Server data is private to its owner, with working deletion. No telemetry by default. | §1, §7.1, §7.2, §8, §9 |
 | C4 | 1 | **Traceability and reversibility** | Source files stay unchanged. Every transform is a named, undoable step. Story points and exported charts link back to visual, calculation, filter and source, and stale exports are flagged. | §7.3, §7.7, §7.8, §8 |

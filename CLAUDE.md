@@ -1,6 +1,6 @@
 # Arthur
 
-Arthur is a hosted, solo data visualization and storytelling web app. It has two primary audiences: college students completing statistics and data-visualization assignments, and professionals analyzing business or research data. The main output is high-quality chart images for the user's own slides and documents.
+Arthur turns data into a story an audience can act on. Its core is the story method engine (`lib/story/`): deterministic design rules and a story check that every chart passes through, whether a student, a professional or an agent made it. Audiences: students and teachers, professionals, and AI agents calling Arthur over MCP. The main output is chart images for the author's own slides and documents.
 
 ## Source of truth
 
@@ -8,11 +8,12 @@ Arthur is a hosted, solo data visualization and storytelling web app. It has two
 
 Key PRD constraints:
 
-- **Solo only.** No sharing, invitations, comments, public URLs, dashboards or story presentations (§4, §7.1, §7.6, §7.8).
+- **The author owns the point; Arthur owns the design** (§1, §7.9, §8). The engine is pure code with no network or model calls. It never writes a main point, takeaway or conclusion for a learner.
+- **Single-author projects.** No invitations, comments, co-editing or dashboards. Teams share a brand kit and billing only (§4, §7.1, §7.12).
 - **Two compute paths** (§7.1, §9). Local mode runs DuckDB-Wasm in a Web Worker, needs no account, never uploads and reopens offline. Server mode needs a personal account and explicit consent that shows the destination, size and retention before upload. It is backed by object storage and a server-side analytical worker. The active mode is always visible.
 - **Source files are never mutated.** Every transform is a named, reversible step (§7.3).
 - **Students are first-class.** The product explains what a chart encodes and what it can't support, and it never writes conclusions or assignment answers for the student (§4, §5, §8).
-- **Build order** follows §11: hosted app, auth and project API, local mode, upload, server jobs, profiling and grid first; then prep; then worksheets and charts; then the story outline; then chart export.
+- **Build order** follows §11: v1 is done; next the story method engine (§7.9), then the blind test, then agent access (§7.10), plans and brand kit (§7.12), and classroom (§7.11). The go-to-market plan is `docs/GTM.md`.
 
 ## Stack
 
