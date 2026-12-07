@@ -1,0 +1,59 @@
+{
+  "score": 84,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 9,
+      "note": "The round-1 P0 gap is closed. Lines, areas, stacked bars and grouped bars get direct labels in place of the legend, and no-focus splits draw one color while labels can name every series. The brief is now mainPoint (§10), and the §7.9 story.headlines row is restored, with the scope questions moved to BUILD-READINESS. The engine stays in lib/story and nothing out of scope (§7.10-7.12) is built. One gap: scatter splits get one color without labels, so the legend can no longer tell the series apart."
+    },
+    {
+      "id": "C2",
+      "score": 8,
+      "note": "Most round-1 bugs are fixed and I confirmed each by probe. 'Revenue over time', 'Sum of revenue over time' and 'Monthly revenue trend' are now descriptive. color.too_many fires only for colors actually drawn. Numeric and stale focus work, and temporal bars aren't re-sorted. I checked stacked label placement and largest-first order in the scenegraph myself. Remaining bugs: (1) a scatter colored by a field, with story on and no focus, draws every point in the accent but keeps a legend of identical swatches ({domain:[A,B,C], range:[#257de0 x3]}, no legend:null). (2) The Focus panel offers 24 chips, but format.focus is max(20), and the brief textareas have no maxLength against max 500/1000. saveLocal runs Project.parse, so a 21st focus value or a long audience makes every later save fail. (3) The heuristics still misfire: 'Revenue by region in 2023' counts as a takeaway, 'Biscoe leads' as descriptive."
+    },
+    {
+      "id": "C3",
+      "score": 9,
+      "note": "Pure client-side code with no network or telemetry; a purity test now enforces it. Local and server paths are unchanged."
+    },
+    {
+      "id": "C4",
+      "score": 9,
+      "note": "Off-path output is byte-identical to the golden specs, and the labelsAngled refactor is proven not to change renderer output. Old fingerprints are preserved. Story and focus changes stale exports and drift pinned points through format. Data is never touched."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "Messages are plain and explain the principle, with per-field brief findings, one-click fixes, the headline read-through, and no generated content. The stricter gate (no digits, claim words, raw/locale/rounded numbers, or category values) guards §4/§8. Two things work against learners: the canonical 'scatter by species' chart becomes one color with a meaningless legend, and a schema-limit overflow shows up only as a technical save error."
+    },
+    {
+      "id": "C6",
+      "score": 7,
+      "note": "Transforms are linear in the capped rows, and there is no extra compute path. But the UI can create a state the manifest schema rejects (focus over 20, over-long brief fields). Every later save then throws, so work is stranded until the user finds and undoes the cause. The project isn't corrupted, but the failure isn't handled."
+    },
+    {
+      "id": "C7",
+      "score": 8,
+      "note": "No new dependencies, MANIFEST_VERSION stays 1. Rules and limits are kept in one table (RULES, LIMITS), and value helpers are shared in values.ts with labelsAngled given one owner. Side-by-side grouped bars widen the scope slightly, but direct labels need them and the v1 question is logged. The engine is about 460 lines plus tests, reasonable for the P0 surface."
+    },
+    {
+      "id": "C8",
+      "score": 9,
+      "note": "Typecheck is clean and lib/story plus lib/model pass (84 tests; I re-ran them). There are golden off-specs from HEAD, scenegraph assertions for stacked labels and order, a contract snapshot, a purity test, a newWorksheet test, and five real before/after PNGs that I inspected. The store test only regex-matches the source, which is weak but acceptable."
+    }
+  ],
+  "blocking_defects": [],
+  "improvements": [
+    "Scatter (and any split chart that can't be labelled) with story on and no focus: don't draw identical colors behind a legend. Either keep distinct grays with the legend for unlabelled splits, or drop the legend and rely on focus.none. Add a test that no legend ever maps two or more domain values to the same color.",
+    "Keep UI state inside the manifest schema. Cap focus chips at 20 (disable further picks with a note), and set maxLength on the audience, action and main point textareas to match StoryBrief (500/500/1000). Otherwise one extra click makes every later save fail in Project.parse. Add a test that focus selection and brief input can't produce an invalid manifest.",
+    "Tighten headlineKind: a digit alone should not make a takeaway when the rest is names only (e.g. 'Revenue by region in 2023': drop years and digits before the namesOnly check). Let short statements with a statement verb ('Biscoe leads') through. Add both to the table.",
+    "byTotal sums only typeof number. Huge integers that normalizeValue returns as strings fall back to first-seen order. Use Number() with an isFinite guard, as the rival's sort does.",
+    "Replace the store test's source regex with a behaviour test: call useWorkspace.getState().addWorksheet and assert format.story === true."
+  ],
+  "rival_does_better": [],
+  "verdict": "revise",
+  "summary": "Round 2 fixed the round-1 blocking defect and almost every listed improvement, and the fixes are verified, not just claimed. Direct labels and one color now cover lines, areas, stacked and grouped bars (scenegraph-tested and visible in the PNGs). Field-only headlines like 'Revenue over time' are caught, color.too_many reflects the colors actually drawn, and numeric and stale focus are handled. Also done: mainPoint, the newWorksheet factory, a structured Target, purity and contract tests, a stronger no-data gate, and the PRD restored with questions moved to BUILD-READINESS. Typecheck and 84 tests pass. Two smaller defects keep it just under the bar. First, a scatter colored by a field turns one color with a legend of identical swatches. Second, the UI can produce a manifest the schema rejects (focus over 20, over-long brief fields), which makes every later save fail. Both are small fixes. No blocking defects; about 84.",
+  "computed_score": 84,
+  "model": "claude-blind-judge",
+  "seconds": 0
+}

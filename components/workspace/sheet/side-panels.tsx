@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { explain } from "@/lib/analysis/explain";
 import { describeFilter } from "@/lib/query/chart";
 import type { Worksheet, WorksheetFilter } from "@/lib/model/schema";
-import { newId } from "@/lib/model/schema";
+import { MAX_FOCUS, newId } from "@/lib/model/schema";
 import { isNumeric, isTemporal } from "@/lib/query/types";
 import { topValuesSql } from "@/lib/analysis/profile";
 import { useSql } from "@/lib/client/use-query";
@@ -19,6 +19,8 @@ import { useDataset } from "@/lib/client/use-dataset";
 import type { ChartState } from "@/lib/client/use-chart";
 import { CATEGORICAL } from "@/lib/chart/theme";
 import { cn } from "@/lib/utils";
+import { checkChart, focusChoices, toggleFocus } from "@/lib/story";
+import { StoryCheckList } from "../story-check";
 import type { FieldItem } from "./shelves";
 import { FieldIcon } from "./shelves";
 
@@ -26,6 +28,12 @@ type Update = (fn: (w: Worksheet) => void) => void;
 
 export function ExplainPanel({ w, chart, update }: { w: Worksheet; chart: ChartState; update: Update }) {
   const e = useMemo(() => explain(w), [w]);
+  // Checked against the rows on screen; with no typed title the default title counts as missing (PRD §7.9).
+  const labels = chart.query?.labels;
+  const check = useMemo(
+    () => (labels && chart.values ? checkChart({ worksheet: w, values: chart.values, defaultTitle: w.format.title ? undefined : labels.title, axisTitles: [labels.xTitle, labels.yTitle, labels.colorTitle] }) : null),
+    [w, labels, chart.values],
+  );
   if (!w.x && !w.y)
     return (
       <div className="grid gap-2 p-4">
@@ -37,6 +45,16 @@ export function ExplainPanel({ w, chart, update }: { w: Worksheet; chart: ChartS
     );
   return (
     <div className="grid gap-5 p-4">
+      {check && (
+        <StoryCheckList
+          result={check}
+          empty="Nothing to fix: the headline states a point, the focus is set and the chart is uncluttered."
+          actions={{
+            "clutter.style_off": { label: "Turn on story style", run: () => update((x) => void (x.format.story = true)) },
+            "sort.unsorted": { label: "Sort by value", run: () => update((x) => void (x.format.sort = "desc")) },
+          }}
+        />
+      )}
       <section>
         <h3 className="eyebrow flex items-center gap-1.5">
           <Eye className="size-3.5" /> What this chart shows
@@ -88,6 +106,64 @@ export function ExplainPanel({ w, chart, update }: { w: Worksheet; chart: ChartS
   );
 }
 
+const MAX_FOCUS_CHOICES = 24;
+
+/** Story style and focus (PRD §7.9). Focus choices come from the engine, so the check and the controls agree. */
+function StoryControls({ w, chart, update }: { w: Worksheet; chart: ChartState; update: Update }) {
+  const f = w.format;
+  const choices = useMemo(() => focusChoices(w, chart.values ?? []) as (string | number | boolean)[], [w, chart.values]);
+  const focus = (f.focus ?? []).map(String);
+  const full = focus.length >= MAX_FOCUS;
+  // Focus values saved earlier that a filter or data change removed: shown so they can be cleared, since they count toward the cap.
+  const stale = (f.focus ?? []).filter((v): v is string | number | boolean => v !== null && !choices.some((c) => String(c) === String(v)));
+  const toggle = (v: string | number | boolean) => update((x) => void (x.format.focus = toggleFocus(x.format.focus, v, MAX_FOCUS)));
+  return (
+    <div className="grid gap-3 rounded-md bg-canvas-soft p-3 shadow-hairline">
+      <label className="flex items-center justify-between gap-3 text-body-sm">
+        <span>
+          Story style
+          <span className="block text-caption text-body">Gray by default, one accent on your focus, no gridlines, sorted bars, labels on the lines.</span>
+        </span>
+        <Switch checked={f.story === true} onCheckedChange={(v) => update((x) => void (x.format.story = v))} />
+      </label>
+      {choices.length > 0 && (
+        <div className="grid gap-1.5">
+          <span className="text-caption font-medium" id="focus-h">
+            Focus
+          </span>
+          <span className="text-caption text-body">Which {w.color ? w.color.field : w.x?.field ?? "value"} carries your point? It gets the accent; the rest go gray.</span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="focus-h">
+            {choices.slice(0, MAX_FOCUS_CHOICES).map((v) => (
+              <button
+                key={String(v)}
+                type="button"
+                aria-pressed={focus.includes(String(v))}
+                disabled={full && !focus.includes(String(v))}
+                onClick={() => toggle(v)}
+                className={cn("h-7 rounded-sm px-2 text-caption shadow-hairline transition-colors", focus.includes(String(v)) ? "bg-ink text-white" : "bg-canvas text-ink hover:bg-canvas-soft-2 disabled:cursor-not-allowed disabled:text-body")}
+              >
+                {String(v)}
+              </button>
+            ))}
+          </div>
+          {stale.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-caption text-body">Not on the chart now:</span>
+              {stale.map((v) => (
+                <button key={String(v)} type="button" onClick={() => toggle(v)} aria-label={`Remove ${String(v)} from the focus`} className="inline-flex h-7 items-center gap-1 rounded-sm bg-canvas px-2 text-caption text-body shadow-hairline line-through hover:bg-canvas-soft-2">
+                  {String(v)} <X className="size-3" />
+                </button>
+              ))}
+            </div>
+          )}
+          {full && <span className="text-caption text-body">That&rsquo;s the most a chart can focus on ({MAX_FOCUS}). A focus works best on one or two.</span>}
+          {choices.length > MAX_FOCUS_CHOICES && <span className="text-caption text-body">Showing the first {MAX_FOCUS_CHOICES}. Filter the chart to fewer to choose among the rest.</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Row({ label, children, htmlFor }: { label: string; children: React.ReactNode; htmlFor?: string }) {
   return (
     <div className="grid gap-1.5">
@@ -106,8 +182,10 @@ export function FormatPanel({ w, chart, update }: { w: Worksheet; chart: ChartSt
   const single = !w.color && ["bar", "line", "area", "histogram", "scatter"].includes(w.chart);
   return (
     <div className="grid gap-4 p-4">
-      <Row label="Title" htmlFor="f-title">
-        <Input id="f-title" value={f.title ?? ""} placeholder={auto?.title} onChange={(e) => set("title", e.target.value || undefined)} />
+      {w.chart !== "table" && <StoryControls w={w} chart={chart} update={update} />}
+      <Row label="Headline" htmlFor="f-title">
+        <Input id="f-title" value={f.title ?? ""} placeholder="What should the audience take away?" onChange={(e) => set("title", e.target.value || undefined)} />
+        {auto && !f.title && <span className="text-caption text-body">Until you write one, the chart is titled &ldquo;{auto.title}&rdquo;.</span>}
       </Row>
       <Row label="Subtitle" htmlFor="f-sub">
         <Input id="f-sub" value={f.subtitle ?? ""} placeholder="Optional" onChange={(e) => set("subtitle", e.target.value || undefined)} />

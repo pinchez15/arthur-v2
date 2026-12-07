@@ -1,0 +1,80 @@
+{
+  "score": 76,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 7,
+      "note": "Most of §7.9 is there: brief, story style, all 12 rule ids, scoring, engineVersion, P0 before P1, no §4 non-goals. But three things fall short of the P0 text. Direct labels are done only for lines; stacked, area and grouped bars keep their legend. Split charts with no focus get up to 5 distinct grays instead of 'one color for all marks'. The brief field is named bigIdea, while §10 and §7.9 call it the main point. The candidate also says it widened a PRD row to match its own classifier."
+    },
+    {
+      "id": "C2",
+      "score": 7,
+      "note": "The off path is byte-identical to golden specs, and stacked and layered sorts order correctly (I checked the scenegraph). Real bugs remain. headlineKind classes field-only titles as takeaways ('Revenue over time', 'Sum of revenue over time', 'Mass over flipper length') because STATEMENT matches over/up/down before DESCRIPTIVE. color.too_many fires with story on and says 'colors each island differently' when every line is the same accent. focus.none fires on numeric-category bars, but no UI chip or style path can set that focus. Stale focus values never fire focus.none."
+    },
+    {
+      "id": "C3",
+      "score": 9,
+      "note": "Pure client-side transforms with no network, upload or telemetry. Local and server paths are unaffected."
+    },
+    {
+      "id": "C4",
+      "score": 9,
+      "note": "Source data is untouched (tested). Old sheets keep their export fingerprint (tested). Toggling story or focus changes format, so exports go stale and pinned points drift correctly. Every toggle is an ordinary undoable store update."
+    },
+    {
+      "id": "C5",
+      "score": 7,
+      "note": "Messages are plain, explain the principle, and never state content. The brief asks questions without prefilling, and the headline read-through helps. Learners will still hit an inaccurate color.too_many message and an unfixable focus.none on numeric bars, and the classifier silently passes 'X over time' headlines."
+    },
+    {
+      "id": "C6",
+      "score": 8,
+      "note": "O(n) work on rows already capped by MAX_MARKS, with no full-table work and the pipeline unchanged. Scale is mostly not affected by this change."
+    },
+    {
+      "id": "C7",
+      "score": 8,
+      "note": "Small, no new dependencies, MANIFEST_VERSION stays 1. Minor duplication: FOCUSABLE is defined in both the UI and the engine, the label-angle thresholds are copied instead of shared, and style's isCategory disagrees with check's allDates."
+    },
+    {
+      "id": "C8",
+      "score": 8,
+      "note": "Strong evidence: 62 passing tests, golden off-specs from HEAD, a gate test, real PNG pairs, and a clean typecheck. I re-ran all of it; the only full-suite failures are the env-dependent lib/server tests. Missing: a test that new worksheets get story:true (§11 gate), a §9 purity test, and headline cases like 'Revenue over time'."
+    }
+  ],
+  "blocking_defects": [
+    {
+      "defect": "Story style contradicts two P0 bullets for color-split bar and area charts. The legend is never replaced by direct labels on stacked, area or grouped bars, even with 2 series. With no focus, split stacks and areas are drawn in up to 5 distinct grays (cycling past 5) instead of one color for all marks.",
+      "evidence": "lib/story/style.ts calls directLabels only when w.chart === 'line'. The no-focus range for non-line splits is series.map((_, i) => GRAYS[i % GRAYS.length]). In my probe, a 7-segment stack gave range [#4d4d4d,#888888,#a1a1a1,#c2c2c2,#dcdcdc,#4d4d4d,#888888] with the legend kept, and an area split with 2 series kept its legend. The candidate does not list this gap under Risks.",
+      "prd_ref": "§7.9 Story style (P0): 'No focus set means one color for all marks'; 'the legend is replaced by direct labels at the end of each line or on each bar'"
+    }
+  ],
+  "improvements": [
+    "Add direct labels for stacked bars, areas and grouped bars with few series (drop the legend), as already done for lines. Then draw no-focus splits in one gray, since the labels identify the series. Test label positions in the scenegraph.",
+    "Fix headlineKind so field-only titles fail. Check first whether the title only names the worksheet's own fields plus form words (by, over, per, vs, sum of...), then look for statement words. Remove ambiguous tokens (over, under, up, down, per, more) from the STATEMENT shortcut, and add tests for 'Revenue over time', 'Sum of revenue over time' and 'Mass over flipper length'.",
+    "Make color.too_many fire only when the chart actually shows more than 5 distinct colors (story off, or a non-line split in story style), and word the message to match. With story on and more than 6 line series and no focus, don't keep a legend of identical swatches.",
+    "Make focus.none consistent with what the author can do. Support focus on numeric and other non-string categories in both StoryControls and applyStoryStyle (compare values with String()), or don't fire the rule when focus can't be set. Fire focus.none when the stored focus matches no current value (stale after a filter or relink).",
+    "Rename brief.bigIdea to mainPoint to match PRD §10 and §7.9 before manifests and the future MCP API carry it. Knaflic's term should not leak into Arthur's model.",
+    "Give the §11 new-worksheet default one owner: a model-level newWorksheet() that sets story:true even when the caller passes a format, used by the store now and the server/MCP later. Add a test for it.",
+    "Add a §9 purity test that lib/story imports no React, DOM, vega, fetch, Date.now or Math.random, and a snapshot of ENGINE_VERSION with the rule severities and weights so changes force a version bump.",
+    "Pass defaultTitles from the point snapshots' labels into checkStory in the story view, and pass defaultTitle into checkChart in the Explain panel. A headline typed identical to the default is then caught as default (high), not just descriptive.",
+    "Emit one brief.missing finding per empty field, each targeting its own field, so the UI can point at each box. Strengthen the gate test with a claim-word regex (most, increased, trend, because...) and with locale-formatted numbers.",
+    "Skip sort on temporal x encodings in sortBars, which now sets sort:'-y' on temporal bars (Vega-Lite ignores it), and make isCategory agree with the check's allDates.",
+    "Don't edit the PRD rule table to fit the implementation. Raise the wording question in docs/BUILD-READINESS.md for Nate."
+  ],
+  "rival_does_better": [
+    "Direct labels on line, area and stacked bars (≤5 series), with contrast-picked text and export padding, which meets the full P0 bullet. No-focus splits use a single gray, as the PRD says.",
+    "The brief field is named mainPoint, matching PRD §10 and §7.9.",
+    "A newWorksheet() factory owns the §11 'story on for new worksheets' gate, sets story:true even when a format is passed, and is tested. The candidate's default lives only in addWorksheet's fallback and is untested.",
+    "The namesOnly headline test compares against the worksheet's own field names and form words, so it catches 'Revenue over time' and every compiler default title by construction. The candidate's regex misses these.",
+    "A structured Target type (worksheet, brief field, point, story) and one brief.missing finding per field, where the candidate uses an opaque string and a single combined finding.",
+    "A §9 purity test and a versioning snapshot of the rules and weights. The gate test also checks claim words, other numerals and locale-formatted values.",
+    "Stale focus values fire focus.none. The check uses snapshot labels to detect point headlines that copy the default chart title.",
+    "Check-tab findings come with one-click fix buttons (for example, turn on story style)."
+  ],
+  "verdict": "revise",
+  "summary": "A solid, well-evidenced first round. The pure lib/story engine has all 12 rules, correct scoring and engineVersion. Story-off output is byte-identical to golden specs from HEAD, old manifests and their export fingerprints are preserved, and tests, typecheck and real rendered PNGs back it up. It is not ready to ship. Story style handles direct labels only on lines and uses several grays for no-focus stacks and areas, which contradicts two P0 bullets in §7.9. The headline classifier passes field-only titles such as 'Revenue over time'. color.too_many misdescribes story-styled lines. focus.none can fire on numeric-category bars that no control can fix. The brief field is named bigIdea, against the PRD's 'main point'. My estimate is about 76, below the acceptance bar.",
+  "computed_score": 77,
+  "model": "claude-blind-judge",
+  "seconds": 0
+}

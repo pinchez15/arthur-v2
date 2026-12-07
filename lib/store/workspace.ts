@@ -3,7 +3,7 @@
 // updatedAt and schedules a save (local: IndexedDB; server: API with optimistic concurrency).
 import { create } from "zustand";
 import type { AuditEntry, Dataset, Project, Step, StoryPoint, Worksheet } from "@/lib/model/schema";
-import { newId, storySnapshot } from "@/lib/model/schema";
+import { newId, newWorksheet, storySnapshot } from "@/lib/model/schema";
 import { describeStep } from "@/lib/query/pipeline";
 import type { Engine } from "@/lib/engine/engine";
 
@@ -156,22 +156,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const now = Date.now();
     get().update((p) => {
       const n = p.worksheets.length + 1;
-      p.worksheets.push({
-        id,
-        name: w.name ?? `Sheet ${n}`,
-        datasetId: w.datasetId,
-        chart: w.chart ?? "bar",
-        x: w.x,
-        y: w.y,
-        color: w.color,
-        detail: w.detail ?? [],
-        filters: w.filters ?? [],
-        format: w.format ?? { sort: "none", numberFormat: "auto", palette: "categorical", showLabels: false, nulls: "show" },
-        group: w.group,
-        notes: w.notes,
-        createdAt: now,
-        updatedAt: now,
-      });
+      p.worksheets.push(newWorksheet({ ...w, id, name: w.name ?? `Sheet ${n}`, now }));
     });
     set({ view: { kind: "sheet", worksheetId: id } });
     return id;

@@ -1,0 +1,2543 @@
+{
+ "bar": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "bar",
+   "cornerRadiusEnd": 2
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "ordinal",
+    "title": "Species",
+    "sort": "ascending",
+    "axis": {
+     "labelAngle": 0,
+     "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+    }
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Average mass",
+    "stack": null,
+    "axis": {}
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "ordinal",
+     "title": "Species"
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Average mass",
+     "format": ","
+    },
+    {
+     "field": "n",
+     "type": "quantitative",
+     "title": "Rows with a value",
+     "format": ","
+    },
+    {
+     "field": "nb",
+     "type": "quantitative",
+     "title": "Blank, left out",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "barLabels": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "layer": [
+   {
+    "mark": {
+     "type": "bar",
+     "cornerRadiusEnd": 2
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "ordinal",
+      "title": "Species",
+      "sort": "ascending",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "y",
+      "type": "quantitative",
+      "title": "Average mass",
+      "stack": null,
+      "axis": {}
+     },
+     "tooltip": [
+      {
+       "field": "x",
+       "type": "ordinal",
+       "title": "Species"
+      },
+      {
+       "field": "y",
+       "type": "quantitative",
+       "title": "Average mass",
+       "format": ","
+      },
+      {
+       "field": "n",
+       "type": "quantitative",
+       "title": "Rows with a value",
+       "format": ","
+      },
+      {
+       "field": "nb",
+       "type": "quantitative",
+       "title": "Blank, left out",
+       "format": ","
+      }
+     ]
+    }
+   },
+   {
+    "mark": {
+     "type": "text",
+     "baseline": "bottom",
+     "dy": -4,
+     "color": "#171717"
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "ordinal",
+      "title": "Species",
+      "sort": "ascending",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "y",
+      "type": "quantitative",
+      "title": "Average mass",
+      "stack": null,
+      "axis": {}
+     },
+     "tooltip": [
+      {
+       "field": "x",
+       "type": "ordinal",
+       "title": "Species"
+      },
+      {
+       "field": "y",
+       "type": "quantitative",
+       "title": "Average mass",
+       "format": ","
+      },
+      {
+       "field": "n",
+       "type": "quantitative",
+       "title": "Rows with a value",
+       "format": ","
+      },
+      {
+       "field": "nb",
+       "type": "quantitative",
+       "title": "Blank, left out",
+       "format": ","
+      }
+     ],
+     "text": {
+      "field": "y",
+      "type": "quantitative",
+      "format": ",.4~g"
+     }
+    }
+   }
+  ],
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "barHorizontal": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "bar",
+   "cornerRadiusEnd": 2
+  },
+  "encoding": {
+   "y": {
+    "field": "x",
+    "type": "ordinal",
+    "title": "Species",
+    "sort": "ascending",
+    "axis": {
+     "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+    }
+   },
+   "x": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Average mass",
+    "stack": null,
+    "axis": {}
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "ordinal",
+     "title": "Species"
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Average mass",
+     "format": ","
+    },
+    {
+     "field": "n",
+     "type": "quantitative",
+     "title": "Rows with a value",
+     "format": ","
+    },
+    {
+     "field": "nb",
+     "type": "quantitative",
+     "title": "Blank, left out",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "stacked": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "bar",
+   "cornerRadiusEnd": 2
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "ordinal",
+    "title": "Species",
+    "sort": "ascending",
+    "axis": {
+     "labelAngle": 0,
+     "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+    }
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Sum of mass",
+    "stack": "zero",
+    "axis": {}
+   },
+   "color": {
+    "field": "c",
+    "type": "nominal",
+    "title": "Island"
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "ordinal",
+     "title": "Species"
+    },
+    {
+     "field": "c",
+     "type": "nominal",
+     "title": "Island"
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Sum of mass",
+     "format": ","
+    },
+    {
+     "field": "n",
+     "type": "quantitative",
+     "title": "Rows with a value",
+     "format": ","
+    },
+    {
+     "field": "nb",
+     "type": "quantitative",
+     "title": "Blank, left out",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "line": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "line",
+   "point": true,
+   "strokeWidth": 2
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "temporal",
+    "title": "Day (month)",
+    "timeUnit": "yearmonth"
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Sum of mass",
+    "stack": null,
+    "axis": {}
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "temporal",
+     "title": "Day (month)",
+     "timeUnit": "yearmonth"
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Sum of mass",
+     "format": ","
+    },
+    {
+     "field": "n",
+     "type": "quantitative",
+     "title": "Rows with a value",
+     "format": ","
+    },
+    {
+     "field": "nb",
+     "type": "quantitative",
+     "title": "Blank, left out",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "lineSplit": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "line",
+   "point": true,
+   "strokeWidth": 2
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "temporal",
+    "title": "Day (month)",
+    "timeUnit": "yearmonth"
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Sum of mass",
+    "stack": null,
+    "axis": {}
+   },
+   "color": {
+    "field": "c",
+    "type": "nominal",
+    "title": "Island"
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "temporal",
+     "title": "Day (month)",
+     "timeUnit": "yearmonth"
+    },
+    {
+     "field": "c",
+     "type": "nominal",
+     "title": "Island"
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Sum of mass",
+     "format": ","
+    },
+    {
+     "field": "n",
+     "type": "quantitative",
+     "title": "Rows with a value",
+     "format": ","
+    },
+    {
+     "field": "nb",
+     "type": "quantitative",
+     "title": "Blank, left out",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "area": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "area",
+   "opacity": 0.85,
+   "line": true
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "temporal",
+    "title": "Day (month)",
+    "timeUnit": "yearmonth"
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Sum of mass",
+    "stack": "zero",
+    "axis": {}
+   },
+   "color": {
+    "field": "c",
+    "type": "nominal",
+    "title": "Island"
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "temporal",
+     "title": "Day (month)",
+     "timeUnit": "yearmonth"
+    },
+    {
+     "field": "c",
+     "type": "nominal",
+     "title": "Island"
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Sum of mass",
+     "format": ","
+    },
+    {
+     "field": "n",
+     "type": "quantitative",
+     "title": "Rows with a value",
+     "format": ","
+    },
+    {
+     "field": "nb",
+     "type": "quantitative",
+     "title": "Blank, left out",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "scatter": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "point",
+   "filled": true,
+   "opacity": 0.7,
+   "size": 36
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "quantitative",
+    "title": "Flipper",
+    "scale": {
+     "zero": false
+    }
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Mass",
+    "scale": {
+     "zero": false
+    }
+   },
+   "color": {
+    "field": "c",
+    "type": "nominal",
+    "title": "Species"
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "type": "quantitative",
+     "title": "Flipper",
+     "format": ","
+    },
+    {
+     "field": "y",
+     "type": "quantitative",
+     "title": "Mass",
+     "format": ","
+    },
+    {
+     "field": "c",
+     "title": "Species"
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "histogram": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "bar",
+   "binSpacing": 1
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "quantitative",
+    "title": "Mass (binned)",
+    "bin": {
+     "binned": true
+    }
+   },
+   "x2": {
+    "field": "x2"
+   },
+   "y": {
+    "field": "y",
+    "type": "quantitative",
+    "title": "Number of rows"
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "title": "From",
+     "format": ",.4~g"
+    },
+    {
+     "field": "x2",
+     "title": "To",
+     "format": ",.4~g"
+    },
+    {
+     "field": "y",
+     "title": "Rows",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "boxplot": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "layer": [
+   {
+    "transform": [
+     {
+      "filter": "datum.kind === 'box'"
+     }
+    ],
+    "mark": {
+     "type": "rule",
+     "color": "#4d4d4d"
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "nominal",
+      "title": "Species",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "lo",
+      "type": "quantitative",
+      "title": "Mass",
+      "scale": {
+       "zero": false
+      }
+     },
+     "y2": {
+      "field": "hi"
+     }
+    }
+   },
+   {
+    "transform": [
+     {
+      "filter": "datum.kind === 'box'"
+     }
+    ],
+    "mark": {
+     "type": "bar",
+     "size": 28,
+     "cornerRadius": 2
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "nominal",
+      "title": "Species",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "q1",
+      "type": "quantitative"
+     },
+     "y2": {
+      "field": "q3"
+     },
+     "tooltip": [
+      {
+       "field": "x",
+       "title": "Species"
+      },
+      {
+       "field": "n",
+       "title": "Rows with a value",
+       "format": ","
+      },
+      {
+       "field": "nb",
+       "title": "Blank, left out",
+       "format": ","
+      },
+      {
+       "field": "hi",
+       "title": "Upper whisker",
+       "format": ",.4~g"
+      },
+      {
+       "field": "q3",
+       "title": "75th percentile",
+       "format": ",.4~g"
+      },
+      {
+       "field": "med",
+       "title": "Median",
+       "format": ",.4~g"
+      },
+      {
+       "field": "q1",
+       "title": "25th percentile",
+       "format": ",.4~g"
+      },
+      {
+       "field": "lo",
+       "title": "Lower whisker",
+       "format": ",.4~g"
+      }
+     ]
+    }
+   },
+   {
+    "transform": [
+     {
+      "filter": "datum.kind === 'box'"
+     }
+    ],
+    "mark": {
+     "type": "tick",
+     "color": "white",
+     "size": 28,
+     "thickness": 2
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "nominal",
+      "title": "Species",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "med",
+      "type": "quantitative"
+     }
+    }
+   },
+   {
+    "transform": [
+     {
+      "filter": "datum.kind === 'box' && datum.q3 - datum.q1 <= 0"
+     }
+    ],
+    "mark": {
+     "type": "tick",
+     "color": "#171717",
+     "size": 28,
+     "thickness": 3
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "nominal",
+      "title": "Species",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "med",
+      "type": "quantitative"
+     },
+     "tooltip": [
+      {
+       "field": "x",
+       "title": "Species"
+      },
+      {
+       "field": "n",
+       "title": "Rows",
+       "format": ","
+      },
+      {
+       "field": "med",
+       "title": "Median",
+       "format": ",.4~g"
+      }
+     ]
+    }
+   },
+   {
+    "transform": [
+     {
+      "filter": "datum.kind === 'outlier'"
+     }
+    ],
+    "mark": {
+     "type": "point",
+     "color": "#4d4d4d",
+     "size": 18
+    },
+    "encoding": {
+     "x": {
+      "field": "x",
+      "type": "nominal",
+      "title": "Species",
+      "axis": {
+       "labelAngle": 0,
+       "labelExpr": "datum.value === null ? '(blank)' : datum.label"
+      }
+     },
+     "y": {
+      "field": "y",
+      "type": "quantitative"
+     },
+     "tooltip": [
+      {
+       "field": "y",
+       "title": "Mass",
+       "format": ",.4~g"
+      }
+     ]
+    }
+   }
+  ],
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ },
+ "heatmap": {
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "data": {
+   "name": "table"
+  },
+  "width": "container",
+  "height": "container",
+  "autosize": {
+   "type": "fit",
+   "contains": "padding"
+  },
+  "mark": {
+   "type": "rect"
+  },
+  "encoding": {
+   "x": {
+    "field": "x",
+    "type": "ordinal",
+    "title": "Species",
+    "axis": {
+     "labelAngle": 0
+    }
+   },
+   "y": {
+    "field": "y",
+    "type": "ordinal",
+    "title": "Island"
+   },
+   "color": {
+    "field": "c",
+    "type": "quantitative",
+    "title": "Number of rows",
+    "scale": {
+     "scheme": "blues"
+    }
+   },
+   "tooltip": [
+    {
+     "field": "x",
+     "title": "Species"
+    },
+    {
+     "field": "y",
+     "title": "Island"
+    },
+    {
+     "field": "c",
+     "title": "Number of rows",
+     "format": ","
+    }
+   ]
+  },
+  "config": {
+   "background": "#ffffff",
+   "font": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+   "padding": {
+    "top": 8,
+    "right": 12,
+    "bottom": 8,
+    "left": 8
+   },
+   "view": {
+    "stroke": null
+   },
+   "title": {
+    "color": "#171717",
+    "fontSize": 16,
+    "fontWeight": 600,
+    "anchor": "start",
+    "offset": 12,
+    "subtitleColor": "#4d4d4d",
+    "subtitleFontSize": 12
+   },
+   "axis": {
+    "labelColor": "#4d4d4d",
+    "labelFont": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "labelFontSize": 11,
+    "titleColor": "#4d4d4d",
+    "titleFont": "Geist Variable, Geist, Inter, system-ui, sans-serif",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "titlePadding": 10,
+    "gridColor": "#ebebeb",
+    "gridWidth": 1,
+    "domainColor": "#c2c2c2",
+    "tickColor": "#c2c2c2",
+    "tickSize": 4,
+    "labelPadding": 4,
+    "labelLimit": 180
+   },
+   "axisBand": {
+    "grid": false,
+    "domain": true,
+    "ticks": false
+   },
+   "axisX": {
+    "grid": false
+   },
+   "legend": {
+    "labelColor": "#4d4d4d",
+    "labelFontSize": 12,
+    "titleColor": "#4d4d4d",
+    "titleFontSize": 12,
+    "titleFontWeight": 500,
+    "symbolType": "circle",
+    "symbolSize": 80,
+    "orient": "top",
+    "direction": "horizontal",
+    "offset": 8
+   },
+   "range": {
+    "category": [
+     "#257de0",
+     "#f47230",
+     "#00b894",
+     "#f2a600",
+     "#ee7fac",
+     "#008a17",
+     "#6a4ce2",
+     "#ec4647"
+    ],
+    "ordinal": [
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "ramp": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "heatmap": [
+     "#cce3fd",
+     "#9dc8f7",
+     "#6aabf1",
+     "#338ced",
+     "#2370cd",
+     "#1757ac",
+     "#0e3d7e"
+    ],
+    "diverging": [
+     "#1757ac",
+     "#338ced",
+     "#9dc8f7",
+     "#efefef",
+     "#f4a3a3",
+     "#ec4647",
+     "#b52a2b"
+    ]
+   },
+   "bar": {
+    "fill": "#257de0",
+    "cornerRadiusEnd": 4,
+    "continuousBandSize": 12
+   },
+   "rect": {
+    "fill": "#257de0"
+   },
+   "line": {
+    "stroke": "#257de0",
+    "strokeWidth": 2,
+    "strokeCap": "round",
+    "strokeJoin": "round"
+   },
+   "area": {
+    "fill": "#257de0",
+    "opacity": 0.85,
+    "line": {
+     "strokeWidth": 2
+    }
+   },
+   "point": {
+    "fill": "#257de0",
+    "filled": true,
+    "size": 64,
+    "opacity": 0.8,
+    "stroke": "#ffffff",
+    "strokeWidth": 1
+   },
+   "circle": {
+    "size": 64
+   },
+   "text": {
+    "color": "#171717",
+    "font": "Geist Mono Variable, Geist Mono, ui-monospace, monospace",
+    "fontSize": 11
+   },
+   "scale": {
+    "bandPaddingInner": 0.35,
+    "bandPaddingOuter": 0.2
+   },
+   "geoshape": {
+    "stroke": "#ffffff",
+    "strokeWidth": 0.5
+   }
+  }
+ }
+}

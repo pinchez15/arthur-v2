@@ -1,0 +1,59 @@
+{
+  "score": 84,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 9,
+      "note": "Every §7.9 P0 bullet is implemented, mainPoint is used, and the open questions sit in BUILD-READINESS, not in PRD edits. One small departure: §7.9 replaces the legend only where direct labels exist, but a scatter split with a focus now loses its legend and gets no labels."
+    },
+    {
+      "id": "C2",
+      "score": 8,
+      "note": "All five round-2 items are fixed, and I verified each. No legend shows two series in one color: scatter and more than 5 series without focus get a gray ramp plus the legend. toggleFocus caps at 20, and the brief textareas use maxLength from the shared BRIEF_LIMITS. Headline cases now pass: 'Revenue by region in 2023' and '2023' are descriptive, 'Biscoe leads' a takeaway. byTotal uses toNumber. The store test now exercises behaviour. New regression: a scatter split with a focus sets legend:null and adds no label (in my probe the compiled legends were null), so nothing on the chart says which group the accent is. Round 2 kept that legend. The heuristic still misfires on edge cases: 'Data is shown', 'Here is the revenue' and 'Sales Q3 2023' count as takeaways."
+    },
+    {
+      "id": "C3",
+      "score": 9,
+      "note": "Pure, offline, no telemetry; a purity test enforces it."
+    },
+    {
+      "id": "C4",
+      "score": 9,
+      "note": "Off-path output is byte-identical to golden specs, old fingerprints are preserved, story and focus changes stale exports through format, and data is untouched."
+    },
+    {
+      "id": "C5",
+      "score": 7,
+      "note": "Messages are plain and teach, the brief asks questions only, one-click fixes and the headline read-through work, and the cap note is helpful. But a learner who focuses one group on a scatter (a typical stats-class chart) gets an exported image with a blue cluster and no key naming it. Stale focus values can't be seen or removed in the UI, yet they count toward the 20 cap."
+    },
+    {
+      "id": "C6",
+      "score": 8,
+      "note": "UI input can no longer produce a manifest the schema rejects (tested by parse at the limits), so saves stay healthy. Work is linear in the capped rows."
+    },
+    {
+      "id": "C7",
+      "score": 8,
+      "note": "Limits are defined once in the schema and shared by zod and the UI, toggleFocus is a small pure helper, and there are no new dependencies. Scope is still contained."
+    },
+    {
+      "id": "C8",
+      "score": 9,
+      "note": "Typecheck is clean, and lib/story plus lib/model pass 93 tests (I re-ran them). New tests: the legend-color invariant across all cases and formats, toggleFocus cap and parse, brief limits at the boundary, string integers in byTotal, and a real store behaviour test. The legend invariant only checks legends that are drawn, so it can't catch a focus that has no legend and no label."
+    }
+  ],
+  "blocking_defects": [],
+  "improvements": [
+    "Scatter (and any split that can't be direct-labelled) with a focus: keep the legend (accent plus gray swatches) or add a text label for each focus series at its centroid, so the exported chart still names what is highlighted. Extend the legend test: whenever color carries a focus, some legend or label on the chart must name every focus value.",
+    "Show stale focus values (stored but not on the chart) as removable chips, or drop them on toggle, so they don't silently use up the 20-value cap.",
+    "Tighten headlineKind for filler statements: don't count 'is/are/shown/here' alone as a takeaway when every other word is a field or form word ('Data is shown', 'Here is the revenue'). Add these to the table."
+  ],
+  "rival_does_better": [
+    "Keeps the legend on scatter splits (no direct labels), so a focused scatter still names the highlighted group. The candidate drops the legend whenever a focus is set, even without labels."
+  ],
+  "verdict": "revise",
+  "summary": "Round 3 cleanly fixes every round-2 item, and each fix is tested. No legend shows duplicate colors; focus and brief input can't break saves; the headline edge cases, string integers in byTotal and the store behaviour test are all done. Typecheck and 93 tests pass. The change for no-focus scatters, though, also introduced a regression: with a focus set, a scatter split now drops its legend and has no direct labels, so the exported image (Arthur's main output) doesn't say which group the accent marks. §7.9 replaces the legend only where labels exist. It is a one-line fix (keep the legend when the chart can't be labelled), plus a test that every focus value is named somewhere on the chart. No blocking defects; about 84, just under the bar.",
+  "computed_score": 84,
+  "model": "claude-blind-judge",
+  "seconds": 0
+}

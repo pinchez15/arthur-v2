@@ -1,0 +1,58 @@
+{
+  "score": 87,
+  "criteria": [
+    {
+      "id": "C1",
+      "score": 9,
+      "note": "Every §7.9 P0 bullet is implemented. The legend is now removed only where direct labels name the series; an unlabelled focused split keeps a legend that names the focus. The brief is mainPoint (§10), and wording questions are in BUILD-READINESS, not PRD edits. Nothing out of scope (§7.10-7.12) is built, and the §11 order is respected."
+    },
+    {
+      "id": "C2",
+      "score": 9,
+      "note": "The round-3 scatter regression is fixed. In my probe, the compiled legend lists only the focus values (['B'], [7]) with no Vega-Lite warnings, and scatter-pair.png shows a one-entry 'Adelie' key. Stale focus values are now shown as removable chips. The filler-word and time-scope headline cases behave: 'Data is shown', 'Here is the revenue' and 'Sales Q3 2023' are descriptive; 'Mass is highest on Biscoe', 'May revenue fell' and 'Margin rose 3 points in Q3' are takeaways. Typecheck is clean, 98 tests pass in lib/story and lib/model, and the full suite fails only the three known env-dependent lib/server files. Small leftovers: with two or more focus values on a scatter the legend lists several entries in the same accent, and stale chips render only when the chart has focus choices."
+    },
+    {
+      "id": "C3",
+      "score": 9,
+      "note": "Pure, offline, no telemetry, and a purity test enforces it."
+    },
+    {
+      "id": "C4",
+      "score": 9,
+      "note": "Off-path output is byte-identical to the golden specs from HEAD, and old manifests and fingerprints are preserved. Story and focus edits mark exports stale and pinned points as drifted. Data is never touched."
+    },
+    {
+      "id": "C5",
+      "score": 8,
+      "note": "Findings teach a principle and never supply content. The brief offers questions only, and there are one-click fixes, a headline read-through, and visible, removable stale focus. A focused group is always named on the exported chart. The UI is functional, but the UI-track climb is still pending."
+    },
+    {
+      "id": "C6",
+      "score": 8,
+      "note": "Transforms are linear in the capped rows. UI input is bounded by the schema limits, so saves can't fail on UI-produced state."
+    },
+    {
+      "id": "C7",
+      "score": 8,
+      "note": "No new dependencies, and constants and helpers each have one owner. Scope stays within §7.9 plus the minimal UI."
+    },
+    {
+      "id": "C8",
+      "score": 9,
+      "note": "Strong, reproducible evidence: golden off-specs, scenegraph placement and order, a legend invariant extended to 'every focus is named', a contract snapshot, a purity test, schema-boundary tests, a store behaviour test, and six before/after PNGs (I inspected the scatter pair)."
+    }
+  ],
+  "blocking_defects": [],
+  "improvements": [
+    "When two or more focus values sit on an unlabelled split (scatter), the legend shows several entries in the same accent. Either give each focus value its own accent shade, or show one legend entry for the focus group with the values listed. The 'legend colors are distinct' invariant should then cover multi-value focus.",
+    "Show the 'Not on the chart now' chips even when the chart currently has no focus choices, so stale values can always be cleared.",
+    "Run the UI-track climb on the Format panel story controls, the Explain-tab check and the story-view brief card before release, as the candidate's own risks note.",
+    "Later (P1): direct-label collision avoidance (Vega label transform), so the 5-series cap can rise without crowding."
+  ],
+  "rival_does_better": [],
+  "verdict": "accept",
+  "summary": "Round 4 fixes the round-3 scatter regression the right way: an unlabelled focused split keeps a legend that lists only the focus values. I confirmed this in the compiled spec, with no Vega-Lite warnings, and in the scatter evidence PNG. It also makes stale focus values visible and removable, and tightens the headline classifier for filler words and time scopes; my extra probe cases all classify sensibly. Everything from earlier rounds still holds: §7.9 is complete (story style with direct labels and one color, all 12 rules, scoring, engineVersion), the off path is byte-identical, old manifests and fingerprints are preserved, `mainPoint` is used, new worksheets start in story style, the library is pure, the no-data message gate is tested, and the PRD is untouched with open questions in BUILD-READINESS. Typecheck is clean and 98 engine and model tests pass. No blocking defects; about 87, at or above the bar. The remaining items are polish.",
+  "computed_score": 87,
+  "model": "claude-blind-judge",
+  "seconds": 0
+}

@@ -179,6 +179,11 @@ export const WorksheetFilter = z.discriminatedUnion("kind", [
 ]);
 export type WorksheetFilter = z.infer<typeof WorksheetFilter>;
 
+/** Most focus values a chart can hold. The UI stops at this many (lib/story toggleFocus). */
+export const MAX_FOCUS = 20;
+/** Brief field lengths. The story view's inputs use these as maxLength. */
+export const BRIEF_LIMITS = { audience: 500, action: 500, mainPoint: 1000 } as const;
+
 export const ChartFormat = z.object({
   title: z.string().optional(),
   subtitle: z.string().optional(),
@@ -191,6 +196,13 @@ export const ChartFormat = z.object({
   nulls: z.enum(["show", "hide"]).default("show"),
   binCount: z.number().int().min(2).max(200).optional(),
   color: z.string().optional(),
+  /**
+   * Story style (PRD §7.9). On for new worksheets; absent on sheets saved before it existed, which keep
+   * the standard theme so their saved exports stay current (export fingerprints hash the format).
+   */
+  story: z.boolean().optional(),
+  /** Category or series values the chart is about. Story style gives them the accent; the rest go gray. */
+  focus: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(MAX_FOCUS).optional(),
 });
 export type ChartFormat = z.infer<typeof ChartFormat>;
 
@@ -298,6 +310,16 @@ export const AuditEntry = z.object({
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;
 
+/**
+ * Every new worksheet starts here, so story style is on for all of them (PRD §7.9, §11 gate), whoever
+ * creates it: the app, the server or an agent. An explicit `story: false` from the caller is kept.
+ */
+export function newWorksheet(init: Partial<Worksheet> & { id: string; datasetId: string; name: string; now: number }): Worksheet {
+  const { now, ...w } = init;
+  const format = { sort: "none" as const, numberFormat: "auto" as const, palette: "categorical" as const, showLabels: false, nulls: "show" as const, ...w.format };
+  return { chart: "bar", detail: [], filters: [], ...w, format: { ...format, story: format.story ?? true }, createdAt: now, updatedAt: now };
+}
+
 export const Assignment = z.object({
   enabled: z.boolean(),
   prompt: z.string().default(""),
@@ -305,6 +327,14 @@ export const Assignment = z.object({
   done: z.record(z.string(), z.boolean()).default({}),
 });
 export type Assignment = z.infer<typeof Assignment>;
+
+/** The author's story brief (PRD §7.9). Written by the author; Arthur never fills it in. */
+export const StoryBrief = z.object({
+  audience: z.string().max(BRIEF_LIMITS.audience).default(""),
+  action: z.string().max(BRIEF_LIMITS.action).default(""),
+  mainPoint: z.string().max(BRIEF_LIMITS.mainPoint).default(""),
+});
+export type StoryBrief = z.infer<typeof StoryBrief>;
 
 export const Project = z.object({
   manifestVersion: z.literal(MANIFEST_VERSION),
@@ -318,6 +348,7 @@ export const Project = z.object({
   sources: z.array(Source).default([]),
   datasets: z.array(Dataset).default([]),
   worksheets: z.array(Worksheet).default([]),
+  brief: StoryBrief.default({ audience: "", action: "", mainPoint: "" }),
   story: z.array(StoryPoint).default([]),
   exports: z.array(ExportRecord).default([]),
   audit: z.array(AuditEntry).default([]),

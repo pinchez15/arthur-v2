@@ -11,11 +11,13 @@ import { Label } from "@/components/ui/label";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useWorkspace } from "@/lib/store/workspace";
 import { useChart } from "@/lib/client/use-chart";
-import { storyDrift, storySnapshot, type StoryPoint, type Worksheet } from "@/lib/model/schema";
+import { BRIEF_LIMITS, storyDrift, storySnapshot, type StoryPoint, type Worksheet } from "@/lib/model/schema";
 import { ChartCanvas } from "./sheet/chart-canvas";
 import { CHART_ICON } from "./sheet/chart-icons";
 import { methodLine, describeFilter } from "@/lib/query/chart";
 import { ChartNumbersDialog } from "./sheet/chart-numbers";
+import { checkStory } from "@/lib/story";
+import { StoryCheckList } from "./story-check";
 
 export function StoryView() {
   const project = useWorkspace((s) => s.project)!;
@@ -61,6 +63,8 @@ export function StoryView() {
           {project.story.length > 0 && <AddMenu label="Add point" />}
         </div>
 
+        <BriefCard />
+
         {project.story.length === 0 ? (
           <div className="mt-10 rounded-lg bg-canvas px-6 py-14 text-center shadow-2">
             <BookOpenText className="mx-auto size-6 text-body" />
@@ -79,7 +83,7 @@ export function StoryView() {
                   <motion.li key={pt.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} className="rounded-lg bg-canvas shadow-3">
                     <div className="flex items-center gap-3 border-b border-hairline px-4 py-2">
                       <span className="inline-flex size-6 items-center justify-center rounded-full bg-ink font-mono text-caption text-white">{i + 1}</span>
-                      <Input aria-label={`Point ${i + 1} title`} value={pt.title} onChange={(e) => update((p) => void (p.story.find((s) => s.id === pt.id)!.title = e.target.value))} className="h-8 flex-1 border-transparent bg-transparent text-body-sm font-medium hover:border-hairline" />
+                      <Input aria-label={`Point ${i + 1} headline`} placeholder="Headline: the takeaway of this point" value={pt.title} onChange={(e) => update((p) => void (p.story.find((s) => s.id === pt.id)!.title = e.target.value))} className="h-8 flex-1 border-transparent bg-transparent text-body-sm font-medium hover:border-hairline" />
                       <Button variant="ghost" size="icon-sm" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
                         <ArrowUp />
                       </Button>
@@ -102,6 +106,62 @@ export function StoryView() {
         )}
       </div>
     </div>
+  );
+}
+
+const BRIEF = [
+  { key: "audience", label: "Audience", hint: "Who will see this, and what do they already know?", rows: 1 },
+  { key: "action", label: "What they need to know or do", hint: "After your last point, what should they decide or do?", rows: 1 },
+  { key: "mainPoint", label: "Main point", hint: "One sentence: your point of view and what's at stake.", rows: 2 },
+] as const;
+
+/** The story brief and story check (PRD §7.9). The author writes every word; Arthur only asks and checks. */
+function BriefCard() {
+  const project = useWorkspace((s) => s.project)!;
+  const update = useWorkspace((s) => s.update);
+  const brief = project.brief;
+  // Each point's pinned result knows its chart's default title and axis titles, so a copied default is caught.
+  const check = useMemo(
+    () =>
+      checkStory({
+        brief,
+        points: project.story.map((pt) => {
+          const labels = (pt.snapshot?.result?.query as { labels?: { title?: string; xTitle?: string; yTitle?: string; colorTitle?: string } } | undefined)?.labels;
+          const w = pt.snapshot?.worksheet;
+          const fields = [w?.x?.field, w?.y?.field, w?.color?.field, labels?.xTitle, labels?.yTitle, labels?.colorTitle].filter((x): x is string => !!x);
+          return { id: pt.id, title: pt.title, worksheetId: pt.worksheetId, defaultTitle: w && !w.format.title ? labels?.title : undefined, fields };
+        }),
+      }),
+    [brief, project.story],
+  );
+  const area = "w-full resize-y rounded-sm bg-canvas-soft p-2 text-body-sm shadow-[inset_0_0_0_1px_var(--color-hairline)] outline-none focus:bg-canvas focus:shadow-[inset_0_0_0_1px_var(--color-ink)]";
+  return (
+    <section className="mt-8 grid gap-6 rounded-lg bg-canvas p-5 shadow-2 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid content-start gap-3">
+        <h2 className="text-display-sm">Brief</h2>
+        {BRIEF.map((b) => (
+          <div key={b.key} className="grid gap-1">
+            <Label htmlFor={`brief-${b.key}`}>{b.label}</Label>
+            <p id={`brief-${b.key}-h`} className="text-caption text-body">{b.hint}</p>
+            <textarea id={`brief-${b.key}`} aria-describedby={`brief-${b.key}-h`} rows={b.rows} maxLength={BRIEF_LIMITS[b.key]} value={brief[b.key]} onChange={(e) => update((p) => void (p.brief[b.key] = e.target.value))} className={area} />
+          </div>
+        ))}
+        {project.story.length > 0 && (
+          <div className="grid gap-1">
+            <p className="text-caption font-medium">Headlines, in order</p>
+            <p className="text-caption text-body">Read only these. Do they tell the story on their own?</p>
+            <ol className="grid list-decimal gap-0.5 pl-5 text-body-sm">
+              {project.story.map((pt) => (
+                <li key={pt.id} className={pt.title.trim() ? "text-ink" : "text-body italic"}>
+                  {pt.title.trim() || "No headline yet"}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+      <StoryCheckList result={check} title="Story check" empty="Nothing to fix: the brief is complete and every headline states a point." />
+    </section>
   );
 }
 

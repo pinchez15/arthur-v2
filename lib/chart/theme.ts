@@ -11,7 +11,7 @@ const INK = COLOR.ink;
 const BODY = COLOR.body;
 const GRID = COLOR.hairline;
 const AXIS = CHART.axis;
-const FONT = "Geist Variable, Geist, Inter, system-ui, sans-serif";
+export const FONT = "Geist Variable, Geist, Inter, system-ui, sans-serif";
 const MONO = "Geist Mono Variable, Geist Mono, ui-monospace, monospace";
 
 export function vegaConfig(opts: { palette?: "categorical" | "sequential" | "diverging"; forExport?: boolean; textScale?: number; transparent?: boolean } = {}) {

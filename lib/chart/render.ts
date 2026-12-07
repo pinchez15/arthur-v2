@@ -10,6 +10,8 @@ import type { Worksheet } from "@/lib/model/schema";
 import { d3Format } from "@/lib/query/chart";
 import { vegaConfig } from "./theme";
 import { joinGeo, loadGeo } from "./geo";
+import { applyStoryStyle } from "@/lib/story/style";
+import { labelsAngled } from "@/lib/story/values";
 
 const refusingLoader = {
   ...vega.loader(),
@@ -67,6 +69,8 @@ export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<stri
     c.area!.fill = w.format.color;
     c.point!.fill = w.format.color;
   }
+  // Story style is the last step and only rewrites presentation; with it off the spec is unchanged (PRD §7.9).
+  if (w.format.story === true) return { spec: applyStoryStyle(spec, w, data), values: data, unmatched };
   return { spec, values: data, unmatched };
 }
 
@@ -75,9 +79,7 @@ function angleLabels(spec: Record<string, unknown>, values: Record<string, unkno
   const visit = (enc: Record<string, Record<string, unknown>> | undefined) => {
     const x = enc?.x;
     if (!x || (x.type !== "nominal" && x.type !== "ordinal")) return;
-    const labels = new Set(values.map((v) => String(v[x.field as string] ?? "")));
-    const longest = Math.max(0, ...[...labels].map((l) => l.length));
-    const angle = labels.size <= 6 || (labels.size <= 12 && longest <= 8) ? 0 : -40;
+    const angle = labelsAngled(values, x.field as string) ? -40 : 0;
     x.axis = { labelAngle: angle, ...(angle ? { labelAlign: "right" } : {}), ...((x.axis as object) ?? {}) };
   };
   visit(spec.encoding as never);
