@@ -7,7 +7,7 @@ import { buildSpec } from "@/lib/chart/render";
 import { BARS, cols, lineRows, ref, stackRows, ws } from "@/tests/helpers/story";
 it.skipIf(!process.env.SHOTS)("render shots", async () => {
   const cases = {
-    bar: { w: { chart: "bar" as const, x: ref("species"), y: ref("mass", "avg") }, values: BARS, focus: ["Marmoset Isle"], title: "Marmoset Isle penguins are the heaviest by a wide margin" },
+    bar: { w: { chart: "bar" as const, x: ref("species"), y: ref("mass", "avg") }, values: BARS, focus: ["Marmoset"], title: "Marmoset penguins are the heaviest by a wide margin" },
     stacked: { w: { chart: "stacked_bar" as const, x: ref("species"), y: ref("mass", "sum"), color: ref("island") }, values: [...stackRows(["Biscoe", "Dream", "Torgersen"]), { x: "Marmoset Isle", c: "Biscoe", y: 300 }, { x: "Marmoset Isle", c: "Dream", y: 1900 }, { x: "Marmoset Isle", c: "Torgersen", y: 400 }], focus: ["Dream"], title: "Dream makes up most of the Marmoset Isle total" },
     grouped: { w: { chart: "bar" as const, x: ref("species"), y: ref("mass", "avg"), color: ref("island") }, values: stackRows(["Biscoe", "Dream", "Torgersen"]), focus: ["Dream"], title: "Dream is level with the other islands" },
     area: { w: { chart: "area" as const, x: { field: "day", agg: "none" as const, timeUnit: "month" as const }, y: ref("mass", "sum"), color: ref("island") }, values: lineRows(["Biscoe", "Dream", "Torgersen"]), focus: [] as string[], title: "Total mass holds steady across colonies" },

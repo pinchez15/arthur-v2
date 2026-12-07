@@ -31,7 +31,9 @@ export interface Built {
 export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<string, unknown>[], opts: { width?: number; height?: number; forExport?: boolean; textScale?: number; transparent?: boolean } = {}): Promise<Built> {
   const spec: Record<string, unknown> = structuredClone(q.spec);
   const fmt = d3Format(w.format.numberFormat);
-  let data = values;
+  // Vega tags every row it renders with a Symbol key. Rows can belong to the project (a story point's
+  // pinned values), which must stay plain data to save, so Vega gets its own copies.
+  let data = values.map((v) => ({ ...v }));
   let unmatched: string[] = [];
   if (w.chart === "map") {
     const geo = w.geo ?? "us_states";

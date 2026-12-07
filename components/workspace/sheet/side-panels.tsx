@@ -206,7 +206,14 @@ export function FormatPanel({ w, chart, update }: { w: Worksheet; chart: ChartSt
             value={f.sort}
             onValueChange={(v) => set("sort", v as typeof f.sort)}
             options={[
-              { value: "none", label: "By category (A → Z)" },
+              // Story style sorts unordered bars by value when no order is chosen (lib/story/style), so the
+              // default says so there, and A → Z becomes an explicit choice that story style keeps.
+              ...(f.story === true && (w.chart === "bar" || w.chart === "stacked_bar")
+                ? [
+                    { value: "none" as const, label: "Automatic (story style: by value)" },
+                    { value: "x_asc" as const, label: "By category (A → Z)" },
+                  ]
+                : [{ value: f.sort === "x_asc" ? ("x_asc" as const) : ("none" as const), label: "By category (A → Z)" }]),
               { value: "x_desc", label: "By category (Z → A)" },
               { value: "desc", label: "By value, largest first" },
               { value: "asc", label: "By value, smallest first" },

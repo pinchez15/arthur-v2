@@ -43,6 +43,9 @@ export function liveFocus(focus: readonly unknown[] | undefined, values: unknown
 export function labelsAngled(values: Row[], key = "x"): boolean {
   const labels = new Set(values.map((v) => String(v[key] ?? "")));
   const longest = Math.max(0, ...[...labels].map((l) => l.length));
+  // Few short labels fit side by side. Six labels of 13 characters already collide at a normal chart
+  // width, so the total length counts too, not just how many there are.
+  if (labels.size * longest > 70) return true;
   return !(labels.size <= 6 || (labels.size <= 12 && longest <= 8));
 }
 

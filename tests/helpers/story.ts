@@ -30,10 +30,10 @@ export const ws = (o: WsInput): Worksheet => ({
 export const BARS = [
   { x: "Zanzibarite", y: 4123.5 },
   { x: "Quokkalith", y: 3871.25 },
-  { x: "Marmoset Isle", y: 5097.75 },
+  { x: "Marmoset", y: 5097.75 },
   { x: "Plinthwick", y: 2984.5 },
   { x: "Ferngully", y: 3302.125 },
-  { x: "Oxbridgeport", y: 4410.875 },
+  { x: "Oxbridge", y: 4410.875 },
 ];
 
 const months = ["2024-01-01", "2024-02-01", "2024-03-01", "2024-04-01"];

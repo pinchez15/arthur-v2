@@ -319,3 +319,26 @@ describe("UI input stays inside the manifest schema", () => {
     expect(byTotal([{ x: "a", y: "10" }, { x: "b", y: "90071992547409930" }, { x: "c", y: 5 }])).toEqual(["b", "a", "c"]);
   });
 });
+
+describe("rendering leaves the caller's rows alone", () => {
+  it("rows pinned in a story point stay plain data after Vega renders them, so the project still saves", async () => {
+    const values = BARS.map((r) => ({ ...r }));
+    for (const story of [true, false]) {
+      const b = await built(ws({ ...CASES.bar!.w, format: { story } }), values);
+      const view = new vega.View(vega.parse(compile({ ...b.spec, width: 400, height: 300, autosize: undefined } as never).spec, undefined, { ast: true }), { renderer: "none" });
+      view.data("table", b.values);
+      await view.runAsync();
+      expect(values.every((v) => Object.getOwnPropertySymbols(v).length === 0), `story ${story}`).toBe(true);
+    }
+  });
+});
+
+describe("x-axis labels", () => {
+  it("six long category names are angled so they don't collide; six of 11 characters stay level", async () => {
+    const { labelsAngled } = await import("./values");
+    const six = (n: number) => Array.from({ length: 6 }, (_, i) => ({ x: `${String.fromCharCode(65 + i)}`.padEnd(n, "x"), y: i }));
+    expect(labelsAngled(six(13))).toBe(true);
+    expect(labelsAngled(six(11))).toBe(false);
+    expect(labelsAngled(six(13).slice(0, 3))).toBe(false);
+  });
+});
