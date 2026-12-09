@@ -1,4 +1,4 @@
-# Product Requirements Document: Arthur
+# Product Requirements Document: Truefield
 
 **Status:** v2, 2026-12-06. Replaces the v1 "Data Storytelling Studio" PRD of 2026-12-04. What changed and why is in §17.
 **Product type:** Browser-based data storytelling app, plus a chart engine that agents can call.
@@ -6,15 +6,15 @@
 
 ## 1. Product summary
 
-Arthur turns data into a story an audience can act on. It is not a spreadsheet and not a dashboard tool. Its core is the **story method engine**: a deterministic set of design and narrative rules, drawn from the storytelling-with-data method popularised by Cole Nussbaumer Knaflic, that every Arthur chart passes through.
+Truefield turns data into a story an audience can act on. It is not a spreadsheet and not a dashboard tool. Its core is the **story method engine**: a deterministic set of design and narrative rules, drawn from the storytelling-with-data method popularised by Cole Nussbaumer Knaflic, that every Truefield chart passes through.
 
-The person or the agent decides the **content**: who the audience is, what they need to know or do, the one-sentence main point, and which comparison matters. Arthur decides the **design**, the same way every time: gray by default with one accent on what matters, labels on the data instead of legends, no gridlines or borders that carry no information, sorted bars, and a headline that states the takeaway. A **story check** scores each chart and each story against those rules and explains every finding in plain language.
+The person or the agent decides the **content**: who the audience is, what they need to know or do, the one-sentence main point, and which comparison matters. Truefield decides the **design**, the same way every time: gray by default with one accent on what matters, labels on the data instead of legends, no gridlines or borders that carry no information, sorted bars, and a headline that states the takeaway. A **story check** scores each chart and each story against those rules and explains every finding in plain language.
 
 The same engine serves three ways of working:
 
 1. **Learners** build charts by hand in the browser app. In a class, a teacher can turn on **human-only mode** for an assignment, so the work shows the student's own judgment.
-2. **Professionals** use the browser app, or have their own AI call Arthur, to get presentation-ready charts with consistent quality and, on a team, a consistent brand.
-3. **Agents** (Claude, ChatGPT and others) call Arthur through an MCP server: they send data plus the content decisions, and Arthur returns a chart that already follows the rules, with its story-check score.
+2. **Professionals** use the browser app, or have their own AI call Truefield, to get presentation-ready charts with consistent quality and, on a team, a consistent brand.
+3. **Agents** (Claude, ChatGPT and others) call Truefield through an MCP server: they send data plus the content decisions, and Truefield returns a chart that already follows the rules, with its story-check score.
 
 The core promise: **the same data, the same main point, a chart that makes the point every time, whoever or whatever made it.**
 
@@ -28,9 +28,9 @@ The core promise: **the same data, the same main point, a chart that makes the p
 
 ## 3. Product goals
 
-1. Every chart Arthur outputs follows the story method by default; the user has to opt out, not opt in (§7.9).
+1. Every chart Truefield outputs follows the story method by default; the user has to opt out, not opt in (§7.9).
 2. Every chart and story gets a story check: a score and plain-language findings that teach the principle behind each rule (§7.9).
-3. Content stays with the author. Arthur never writes the main point, the takeaway or a conclusion for a learner, and labels anything it suggests as a suggestion (§4, §8).
+3. Content stays with the author. Truefield never writes the main point, the takeaway or a conclusion for a learner, and labels anything it suggests as a suggestion (§4, §8).
 4. Agents get the same engine through a stable, documented interface (§7.10).
 5. Teachers can assign a dataset, an objective and a deliverable, and choose per assignment whether agents may be used (§7.11).
 6. Users can start free in a browser with nothing to install, then move to a paid plan billed monthly (§7.12).
@@ -39,13 +39,13 @@ The core promise: **the same data, the same main point, a chart that makes the p
 ## 4. Non-goals
 
 - A spreadsheet, a general BI platform, or a dashboard or live-monitoring product.
-- Matching every chart type or connector of mature BI products. Arthur ships a focused set of charts the method supports.
+- Matching every chart type or connector of mature BI products. Truefield ships a focused set of charts the method supports.
 - Real-time co-editing, comments or shared workspaces. Projects stay single-author. (Team plans share a brand kit and billing, not projects; §7.12.)
 - A learning management system or gradebook. Classroom features are assignment packages and an authenticity record, nothing more.
-- Generating conclusions, main points, takeaway headlines or assignment answers for a learner. Arthur critiques form and asks questions; the author supplies the content.
+- Generating conclusions, main points, takeaway headlines or assignment answers for a learner. Truefield critiques form and asks questions; the author supplies the content.
 - Presenting a recommendation, a story check or a narrative prompt as a statistical or causal claim.
 - Guaranteeing that no AI was used in human-only mode. §7.11 raises the cost of using an agent and records evidence; it does not promise detection.
-- Using the "Storytelling with Data" name or brand. Arthur applies published principles under its own name.
+- Using the "Storytelling with Data" name or brand. Truefield applies published principles under its own name.
 
 ## 5. Users and primary jobs
 
@@ -65,7 +65,7 @@ The core promise: **the same data, the same main point, a chart that makes the p
 
 **Job:** "Get me from data to a chart that makes my point and looks consistent in every deck, whether I build it or my AI does."
 
-**Needs:** fast import and cleaning (v1), story style by default, a brand kit, slide-ready exports, and Arthur available inside the AI they already use.
+**Needs:** fast import and cleaning (v1), story style by default, a brand kit, slide-ready exports, and Truefield available inside the AI they already use.
 
 ### Agent (operated by a professional or, where allowed, a learner)
 
@@ -75,7 +75,7 @@ The core promise: **the same data, the same main point, a chart that makes the p
 
 ## 6. Core user journey
 
-1. **Brief.** State who the audience is, what they need to know or do, and the main point in one sentence (§7.9). Arthur asks; it never fills these in.
+1. **Brief.** State who the audience is, what they need to know or do, and the main point in one sentence (§7.9). Truefield asks; it never fills these in.
 2. **Add data.** Import files locally or to a private server project (§7.1, §7.2). Sources are never changed.
 3. **Profile and prepare.** Inspect, clean and combine with named, reversible steps (§7.3, §7.4).
 4. **Explore.** Build charts by drag-and-drop with recommendations that give reasons (§7.5).
@@ -174,7 +174,7 @@ An agent follows the same sequence through §7.10: the brief and focus arrive as
 
 ### 7.6 Dashboards (not planned)
 
-Arthur does not build dashboards. The story outline (§7.7) is the multi-chart format.
+Truefield does not build dashboards. The story outline (§7.7) is the multi-chart format.
 
 ### 7.7 Story outline
 
@@ -198,13 +198,13 @@ Arthur does not build dashboards. The story outline (§7.7) is the multi-chart f
 - Export project data or a transformed table to CSV/Parquet.
 - Keep the editable project separate from static images and show when an image is stale relative to its data.
 
-**P2:** a "Made with Arthur" credit on free-plan exports (§7.12). Public share links are not planned before the engine and plans have shipped.
+**P2:** a "Made with Truefield" credit on free-plan exports (§7.12). Public share links are not planned before the engine and plans have shipped.
 
 ### 7.9 Story method engine (new, P0)
 
 The engine is pure, deterministic code with no network or model calls. The browser app, the server and the MCP server (§7.10) all call the same functions, so output is identical everywhere.
 
-**Story brief (P0).** Fields: audience, what they need to know or do (the action), and the main point in one sentence. All three are written by the author. Arthur may show questions and examples of the form ("A complete sentence with a point of view and what's at stake"), never a filled-in answer from the data.
+**Story brief (P0).** Fields: audience, what they need to know or do (the action), and the main point in one sentence. All three are written by the author. Truefield may show questions and examples of the form ("A complete sentence with a point of view and what's at stake"), never a filled-in answer from the data.
 
 **Story style (P0).** A per-chart setting, on by default for new worksheets, that applies the design rules at render time:
 
@@ -234,15 +234,15 @@ The engine is pure, deterministic code with no network or model calls. The brows
 
 Severities: `high` (the chart can't make a point as it stands), `medium` (the point is harder to see), `low` (polish). Score = 100 minus 15 per high, 8 per medium, 3 per low, floored at 0. Rules and weights are versioned (`engineVersion`) so a score can be reproduced later.
 
-**Learner-facing rules (P0).** Story check output is the same in every mode. In human-only mode (§7.11) it is the only feedback Arthur gives on the story; no generated text is shown.
+**Learner-facing rules (P0).** Story check output is the same in every mode. In human-only mode (§7.11) it is the only feedback Truefield gives on the story; no generated text is shown.
 
 ### 7.10 Agent access (new, P1)
 
 - An MCP server exposes the engine: `render_chart` (rows, chart type, encodings, brief, focus, optional brand kit; returns SVG/PNG, the compiled spec, the story check), `check_chart`, `check_story` and `describe_rules`.
 - Inputs are validated with the same schemas as the app. Rows are capped per call; larger data goes through a server project (§7.1) with its consent rules.
 - The server never stores rows sent to `render_chart` beyond the request, unless the caller attaches the result to a project.
-- Authentication through the user's Arthur account; usage counts toward the plan (§7.12).
-- A free, public skill file tells agents when and how to call Arthur. The skill carries no rules of its own; the engine does.
+- Authentication through the user's Truefield account; usage counts toward the plan (§7.12).
+- A free, public skill file tells agents when and how to call Truefield. The skill carries no rules of its own; the engine does.
 - Agent access is refused for projects and assignments in human-only mode (§7.11).
 
 ### 7.11 Classroom (new, P1)
@@ -252,7 +252,7 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
   - no MCP or API access to the project or its data;
   - the dataset can't be downloaded, and paste into the brief, headlines and story text is blocked;
   - each student gets a variant of the dataset with small, documented perturbations, so answers don't transfer between students or from a shared AI session;
-  - Arthur records how the work was made (an edit timeline of actions, with timings) and flags bulk pastes and implausibly fast or uniform input;
+  - Truefield records how the work was made (an edit timeline of actions, with timings) and flags bulk pastes and implausibly fast or uniform input;
   - optional checkpoints ask the student, at random moments, to explain a choice in their own words, written or recorded.
 - The teacher sees an **authenticity record** with this evidence for each submission, not a pass/fail verdict.
 - Student data is handled as education records under FERPA: minimal collection, no use for training, deletion at the end of the course on the teacher's request.
@@ -260,7 +260,7 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
 
 ### 7.12 Plans, brand kit and billing (new, P1)
 
-- **Free:** browser app with local mode, story style and story check; a monthly cap on MCP renders; exports carry a small "Made with Arthur" credit (P2).
+- **Free:** browser app with local mode, story style and story check; a monthly cap on MCP renders; exports carry a small "Made with Truefield" credit (P2).
 - **Individual (monthly, no annual commitment):** unlimited renders, no credit, server mode within quotas, slide export presets.
 - **Team (per seat, monthly):** everything in Individual plus a **brand kit**: accent and neutral colors, fonts and footer applied by the engine to every chart from every seat and every agent. Seats share the brand kit and billing; projects stay single-author.
 - **Education:** free for students and teachers in an assignment; classroom features (§7.11).
@@ -268,7 +268,7 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
 
 ## 8. User experience principles
 
-- **The author owns the point; Arthur owns the design.** Never write the main point, a takeaway or a conclusion for a learner. Enforce design rules by default.
+- **The author owns the point; Truefield owns the design.** Never write the main point, a takeaway or a conclusion for a learner. Enforce design rules by default.
 - **Teach while checking.** Every finding says why the rule exists, in one or two plain sentences.
 - **Same engine everywhere.** A chart rendered in the app, on the server or through an agent looks the same and scores the same.
 - **Transparent compute.** Make it clear where data lives and when any network access occurs. No silent uploads.
@@ -300,7 +300,7 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
 
 1. **Done in v1:** hosted app, auth, local and server modes, import, profiling, preparation, worksheets, charts, story outline, export.
 2. **Story method engine (§7.9):** story style, focus, story brief, story check for charts and stories, surfaced in the worksheet and story views.
-3. **Blind test:** before anything in §7.10 to §7.12 is built, compare Arthur-rendered charts with charts a general AI makes from the same data and brief.
+3. **Blind test:** before anything in §7.10 to §7.12 is built, compare Truefield-rendered charts with charts a general AI makes from the same data and brief.
 4. **Agent access (§7.10)** with the free skill file.
 5. **Plans and brand kit (§7.12).**
 6. **Classroom (§7.11),** piloted with one course.
@@ -310,7 +310,7 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
 - Story style and story check are on for every new worksheet; turning story style off restores the standard theme without changing data.
 - The story check never emits text that states a finding about the data; tests assert that messages contain no data values beyond field and category names.
 - The same worksheet and values produce the same spec and the same score in the browser and on the server.
-- Blind test: in at least 4 of 5 dataset pairs, a majority of reviewers prefer the Arthur chart over a general AI's chart.
+- Blind test: in at least 4 of 5 dataset pairs, a majority of reviewers prefer the Truefield chart over a general AI's chart.
 - All v1 gates still hold: projects reopen intact, removed sources produce a relink state, dedupe previews and undoes, exports match the project, local projects reopen offline.
 
 ## 12. Success metrics
@@ -326,7 +326,7 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
 
 | Risk | Mitigation |
 |---|---|
-| A general AI catches up on chart design. | Arthur's value is enforcement and consistency, not taste alone. Agents call Arthur, so better models make better content for the same rules. Keep the rule set versioned and measured by the blind test. |
+| A general AI catches up on chart design. | Truefield's value is enforcement and consistency, not taste alone. Agents call Truefield, so better models make better content for the same rules. Keep the rule set versioned and measured by the blind test. |
 | Rules become rigid or wrong for a case. | Every rule explains itself; the author can turn story style off for a chart; findings are suggestions with severities, not blocks. |
 | The story check drifts into writing conclusions. | Messages are templates over field and category names only; a release-gate test enforces it (§11). |
 | Human-only mode is defeated by computer-use agents. | No promise of detection (§4). Raise the cost (no API, per-student variants, no paste) and record process evidence for the teacher. |
@@ -345,11 +345,11 @@ Severities: `high` (the chart can't make a point as it stands), `medium` (the po
 
 ## 15. Product thesis to test
 
-Models will keep getting better at content and stay average at design, because they learn from average charts. A deterministic engine that owns design, checks the story and teaches its rules makes every chart better, whether a student, a professional or an agent made it. Arthur wins if its charts beat a general AI's charts in a blind test and people pay to get that result inside the tools they already use.
+Models will keep getting better at content and stay average at design, because they learn from average charts. A deterministic engine that owns design, checks the story and teaches its rules makes every chart better, whether a student, a professional or an agent made it. Truefield wins if its charts beat a general AI's charts in a blind test and people pay to get that result inside the tools they already use.
 
 ## 16. References
 
-- Cole Nussbaumer Knaflic, *Storytelling with Data* (Wiley, 2015): context and the big idea, choosing an effective visual, eliminating clutter, focusing attention, thinking like a designer, and telling a story. Arthur applies these principles under its own name.
+- Cole Nussbaumer Knaflic, *Storytelling with Data* (Wiley, 2015): context and the big idea, choosing an effective visual, eliminating clutter, focusing attention, thinking like a designer, and telling a story. Truefield applies these principles under its own name.
 - DuckDB-Wasm: [overview](https://duckdb.org/docs/current/clients/wasm/overview). Browser storage: [MDN storage quotas](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
 - Model Context Protocol: [specification](https://modelcontextprotocol.io).
 

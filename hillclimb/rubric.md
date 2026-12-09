@@ -1,4 +1,4 @@
-# Arthur hill-climb rubric
+# Truefield hill-climb rubric
 
 The judge scores each criterion 0–10. The harness computes the total from the weights below (max 100). The PRD (`docs/PRD.md`) is the source of truth for every decision. Where this rubric and the PRD disagree, the PRD wins. The one exception is security: the safety requirements below apply even where the PRD is silent.
 

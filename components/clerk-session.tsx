@@ -13,8 +13,8 @@ export function ClerkSession() {
   useEffect(() => {
     const check = () => setOn(!!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && hasAccount() && !location.pathname.startsWith("/sign-"));
     check();
-    window.addEventListener("arthur:account", check);
-    return () => window.removeEventListener("arthur:account", check);
+    window.addEventListener("truefield:account", check);
+    return () => window.removeEventListener("truefield:account", check);
   }, []);
   return on ? <ClerkRefresher /> : null;
 }

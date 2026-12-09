@@ -1,6 +1,6 @@
-# Arthur
+# Truefield
 
-Arthur turns data into a story an audience can act on. Its core is the story method engine (`lib/story/`): deterministic design rules and a story check that every chart passes through, whether a student, a professional or an agent made it. Audiences: students and teachers, professionals, and AI agents calling Arthur over MCP. The main output is chart images for the author's own slides and documents.
+Truefield turns data into a story an audience can act on. Its core is the story method engine (`lib/story/`): deterministic design rules and a story check that every chart passes through, whether a student, a professional or an agent made it. Audiences: students and teachers, professionals, and AI agents calling Truefield over MCP. The main output is chart images for the author's own slides and documents.
 
 ## Source of truth
 
@@ -8,7 +8,7 @@ Arthur turns data into a story an audience can act on. Its core is the story met
 
 Key PRD constraints:
 
-- **The author owns the point; Arthur owns the design** (§1, §7.9, §8). The engine is pure code with no network or model calls. It never writes a main point, takeaway or conclusion for a learner.
+- **The author owns the point; Truefield owns the design** (§1, §7.9, §8). The engine is pure code with no network or model calls. It never writes a main point, takeaway or conclusion for a learner.
 - **Single-author projects.** No invitations, comments, co-editing or dashboards. Teams share a brand kit and billing only (§4, §7.1, §7.12).
 - **Two compute paths** (§7.1, §9). Local mode runs DuckDB-Wasm in a Web Worker, needs no account, never uploads and reopens offline. Server mode needs a personal account and explicit consent that shows the destination, size and retention before upload. It is backed by object storage and a server-side analytical worker. The active mode is always visible.
 - **Source files are never mutated.** Every transform is a named, reversible step (§7.3).
@@ -17,18 +17,18 @@ Key PRD constraints:
 
 ## Stack
 
-The CappaWork defaults apply again now that Arthur has a backend: pnpm (`ignore-scripts=true`), Next.js App Router with strict TypeScript, Clerk, Supabase Postgres and Storage (RLS scoped to the Clerk user id), Tailwind, shadcn/ui and Vercel. Arthur adds Motion (`motion/react`), DuckDB-Wasm for local mode and Vega-Lite for charts. Server-mode parsing and SQL run in Vercel functions on native DuckDB over Supabase signed links (D31 in `docs/DECISIONS.md`); deploy notes are in `docs/DEPLOY.md`.
+The CappaWork defaults apply again now that Truefield has a backend: pnpm (`ignore-scripts=true`), Next.js App Router with strict TypeScript, Clerk, Supabase Postgres and Storage (RLS scoped to the Clerk user id), Tailwind, shadcn/ui and Vercel. Truefield adds Motion (`motion/react`), DuckDB-Wasm for local mode and Vega-Lite for charts. Server-mode parsing and SQL run in Vercel functions on native DuckDB over Supabase signed links (D31 in `docs/DECISIONS.md`); deploy notes are in `docs/DEPLOY.md`.
 
 ## Design
 
-`docs/DESIGN.md` is the design language: analytical, ink on near-white, Geist and Geist Mono, hairlines and stacked shadows. It describes a marketing site, so Arthur applies it with these rules:
+`docs/DESIGN.md` is the design language: analytical, ink on near-white, Geist and Geist Mono, hairlines and stacked shadows. It describes a marketing site, so Truefield applies it with these rules:
 
 - In-app controls use the 6 px radius and small button sizes. Pill CTAs only on the landing page and first-run empty states.
 - `mute` `#888888` fails AA for small text. Never use it for text under 18 px; secondary text is `body` `#4d4d4d`.
 - Geist Mono only for technical labels (field types, SQL, counts, column headers). Tabular numerals in tables. Weight 600 max.
 - Mesh gradient only on the landing hero and first-run empty state.
 - Fonts are self-hosted (Geist via `next/font` or `@fontsource-variable`). No font or icon CDNs, because local mode must work offline.
-- Do not use Vercel's name, logo or mark. Arthur adapts the language; it does not impersonate the brand.
+- Do not use Vercel's name, logo or mark. Truefield adapts the language; it does not impersonate the brand.
 
 **UI bar:** every screen must score at least 8/10 on all eight dimensions of `hillclimb/ui-rubric.md`, judged by Codex from screenshots and code:
 

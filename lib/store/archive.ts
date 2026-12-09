@@ -6,7 +6,9 @@ import { Project, newId } from "@/lib/model/schema";
 import { getBrowserEngine } from "@/lib/engine/browser/duckdb";
 import { dbNameFor, saveLocal } from "./local";
 
-const FORMAT = "arthur-project";
+const FORMAT = "truefield-project";
+/** Backups made before the rename to Truefield still import. */
+const FORMATS = new Set<string | undefined>([FORMAT, "arthur-project"]);
 const MAX_ARCHIVE_BYTES = 2 * 1024 ** 3;
 
 export interface ArchivePlan {
@@ -37,9 +39,9 @@ export async function importProjectArchive(file: File): Promise<string> {
     filter: (f) => f.name === "manifest.json" || /^data\/[\w-]+\.parquet$/.test(f.name),
   });
   const raw = entries["manifest.json"];
-  if (!raw) throw new Error("This file has no Arthur manifest.");
+  if (!raw) throw new Error("This file has no Truefield manifest.");
   const meta = JSON.parse(strFromU8(raw)) as { format?: string; includedSources?: string[]; project?: unknown };
-  if (meta.format !== FORMAT) throw new Error("This file is not an Arthur project backup.");
+  if (!FORMATS.has(meta.format)) throw new Error("This file is not an Truefield project backup.");
   const parsed = Project.safeParse(meta.project);
   if (!parsed.success) throw new Error(`The backup's manifest is invalid: ${parsed.error.issues[0]?.message}`);
   const project = parsed.data;

@@ -115,7 +115,7 @@ const BRIEF = [
   { key: "mainPoint", label: "Main point", hint: "One sentence: your point of view and what's at stake.", rows: 2 },
 ] as const;
 
-/** The story brief and story check (PRD §7.9). The author writes every word; Arthur only asks and checks. */
+/** The story brief and story check (PRD §7.9). The author writes every word; Truefield only asks and checks. */
 function BriefCard() {
   const project = useWorkspace((s) => s.project)!;
   const update = useWorkspace((s) => s.update);

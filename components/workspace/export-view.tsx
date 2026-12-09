@@ -241,7 +241,7 @@ export function ExportView() {
   const backup = async () => {
     setBusy("backup");
     try {
-      download(await exportProjectArchive(project, includeData), `${project.name.replace(/[^\w\-]+/g, "-")}.arthur`);
+      download(await exportProjectArchive(project, includeData), `${project.name.replace(/[^\w\-]+/g, "-")}.truefield`);
       toast.success("Backup downloaded");
     } catch (e) {
       toast.error(friendlyError(e));
@@ -436,7 +436,7 @@ export function ExportView() {
             <h2 className="flex items-center gap-2 text-body-md font-medium">
               <Archive className="size-4" /> Project backup
             </h2>
-            <p className="mt-1 text-body-sm text-body">One .arthur file with your steps, charts and story. Import it on any device from the Projects page.</p>
+            <p className="mt-1 text-body-sm text-body">One .truefield file with your steps, charts and story. Import it on any device from the Projects page.</p>
             {project.mode === "local" && (
               <label className="mt-4 flex items-center justify-between gap-3 text-body-sm">
                 Include the data itself <Switch checked={includeData} onCheckedChange={setIncludeData} />

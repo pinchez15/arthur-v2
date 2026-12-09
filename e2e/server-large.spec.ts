@@ -33,7 +33,7 @@ test("an interrupted 1 GB upload resumes and imports on the server", async ({ pa
   const before = await pct(page);
   await page.goto(projectUrl);
 
-  // The same file again: Arthur offers to resume, and starts from what storage already holds.
+  // The same file again: Truefield offers to resume, and starts from what storage already holds.
   await choose();
   const resume = page.getByRole("button", { name: "Resume upload" });
   await expect(resume).toBeVisible();

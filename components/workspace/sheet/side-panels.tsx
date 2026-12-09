@@ -93,7 +93,7 @@ export function ExplainPanel({ w, chart, update }: { w: Worksheet; chart: ChartS
       )}
       <section className="rounded-md bg-canvas-soft p-3 shadow-hairline">
         <Label htmlFor="ws-notes">Your explanation</Label>
-        <p className="mt-0.5 text-caption text-body">In your own words: what does this chart show, and what are its limits? Arthur doesn&rsquo;t write this for you.</p>
+        <p className="mt-0.5 text-caption text-body">In your own words: what does this chart show, and what are its limits? Truefield doesn&rsquo;t write this for you.</p>
         <textarea
           id="ws-notes"
           value={w.notes ?? ""}

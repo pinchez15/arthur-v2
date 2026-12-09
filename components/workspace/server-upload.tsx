@@ -98,10 +98,10 @@ export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onB
               <dt className="text-body">Kept for</dt>
               <dd className="text-ink">{phase.retentionDays} days after you last open this project, or until you delete it</dd>
               <dt className="text-body">Who can see it</dt>
-              <dd className="text-ink">Only you. Arthur has no sharing.</dd>
+              <dd className="text-ink">Only you. Truefield has no sharing.</dd>
               <dt className="text-body">Space it uses</dt>
               <dd className="text-ink">
-                About <span className="tabular font-mono text-caption">{formatBytes(phase.file.size * 2)}</span>: the file plus the processed copy Arthur queries.{" "}
+                About <span className="tabular font-mono text-caption">{formatBytes(phase.file.size * 2)}</span>: the file plus the processed copy Truefield queries.{" "}
                 {phase.resuming ? (
                   "Already set aside: this continues the upload you started."
                 ) : (
@@ -118,7 +118,7 @@ export function ServerUpload({ reviewed, onBack }: { reviewed: ReviewedFile; onB
             ) : (
               <label className="mx-6 mb-5 flex items-start gap-3 rounded-md bg-canvas-soft p-3 text-body-sm shadow-hairline">
                 <Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} className="mt-0.5" />
-                I understand this file will be stored on Arthur&rsquo;s servers as described above.
+                I understand this file will be stored on Truefield&rsquo;s servers as described above.
               </label>
             )}
             <div className="flex justify-end gap-2 border-t border-hairline px-6 py-4">

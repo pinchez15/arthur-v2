@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="$ROOT/.data/pg"
-PORT="${ARTHUR_PG_PORT:-54329}"
+PORT="${TRUEFIELD_PG_PORT:-54329}"
 case "${1:-up}" in
   up)
     if [ ! -f "$DATA/PG_VERSION" ]; then

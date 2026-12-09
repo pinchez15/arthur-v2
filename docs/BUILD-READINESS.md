@@ -24,7 +24,7 @@ What has to be settled before the first line of app code, after the PRD update o
 
 These block building because the PRD names the need but never specifies it. Ranked by how early they bite.
 
-1. **Server-side security is no longer in the PRD.** The old §9 line "treat formulas and imported files as untrusted input; do not execute arbitrary code" was dropped, just as Arthur gained a server that will run user SQL from the §7.3 editor. The rubric keeps it as a blocking defect anyway. Proposal: restore it in §9 and add server data isolation and SQL sandboxing to §13 Risks.
+1. **Server-side security is no longer in the PRD.** The old §9 line "treat formulas and imported files as untrusted input; do not execute arbitrary code" was dropped, just as Truefield gained a server that will run user SQL from the §7.3 editor. The rubric keeps it as a blocking defect anyway. Proposal: restore it in §9 and add server data isolation and SQL sandboxing to §13 Risks.
 2. **The guided assignment workflow has no requirements.** §5 lists it as a student need, and the §11 release gate depends on it ("a first-time student can move from a sample assignment dataset to a correct chart"). But §7 has no P0 bullets for it. Open questions: is it a wizard, a checklist beside the workbench, or a rubric the student pastes in? Does "explain what a chart encodes" mean templated text from the chart spec (safe) or AI-written text (§9 says AI stays off)?
 3. **No server-side data model.** §10 has no user, upload, job, quota or retention entities.
 4. **Server limits and costs (§14 Q3).** Max upload size, storage per user, retention period, query-time caps, and whether server mode is free. The `stack-v2` climb will produce cost estimates to decide from.

@@ -1,5 +1,5 @@
-// Whether someone has signed in on this browser. Only then does Arthur load Clerk's client.
-const KEY = "arthur.account";
+// Whether someone has signed in on this browser. Only then does Truefield load Clerk's client.
+const KEY = "truefield.account";
 
 export const hasAccount = () => {
   try {
@@ -14,7 +14,7 @@ export function setAccount(on: boolean) {
     if (on === hasAccount()) return;
     if (on) localStorage.setItem(KEY, "1");
     else localStorage.removeItem(KEY);
-    window.dispatchEvent(new Event("arthur:account"));
+    window.dispatchEvent(new Event("truefield:account"));
   } catch {
     /* storage unavailable */
   }

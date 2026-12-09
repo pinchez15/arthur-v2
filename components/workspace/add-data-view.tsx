@@ -100,7 +100,7 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
     (f: File) => {
       const fmt = formatOf(f.name);
       if (!fmt) {
-        toast.error(`Arthur can't read “${f.name}”. Use CSV, TSV, Excel (.xlsx), Parquet or JSON.`);
+        toast.error(`Truefield can't read “${f.name}”. Use CSV, TSV, Excel (.xlsx), Parquet or JSON.`);
         return;
       }
       setFile(f);
@@ -384,7 +384,7 @@ export function LocalImport({ relinkSourceId, onServerContinue }: { relinkSource
             <div className="p-4">
               <div className="mb-3 flex flex-wrap items-center gap-2 text-caption text-body">
                 <Info className="size-3.5 shrink-0" />
-                <span className="min-w-0 flex-1">Check each column&rsquo;s type. Change it here if Arthur guessed wrong, e.g. codes like &ldquo;042&rdquo; that should stay text.</span>
+                <span className="min-w-0 flex-1">Check each column&rsquo;s type. Change it here if Truefield guessed wrong, e.g. codes like &ldquo;042&rdquo; that should stay text.</span>
                 <span className="font-mono text-caption text-body">First {preview.rows.length.toLocaleString()} rows · {preview.columns.length} columns</span>
                 {blankCount > 0 && <Badge tone="neutral">{blankCount} blank cells in these rows</Badge>}
                 {previewing && <Loader2 className="size-3.5 animate-spin" />}

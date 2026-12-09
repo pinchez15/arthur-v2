@@ -45,7 +45,7 @@ export async function signIn(page: Page) {
 export async function newServerProject(page: Page, name: string) {
   await page.getByRole("button", { name: /new project|start a project|create a project/i }).first().click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill(name);
-  await page.getByRole("radio", { name: /On Arthur.s servers/ }).click();
+  await page.getByRole("radio", { name: /On Truefield.s servers/ }).click();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/p\//);
 }

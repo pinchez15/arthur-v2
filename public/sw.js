@@ -1,9 +1,9 @@
-// Arthur's service worker (PRD §7.1: local projects reopen offline).
+// Truefield's service worker (PRD §7.1: local projects reopen offline).
 // - Pages: network first, cached per URL, so any page opened on this device reopens offline.
 // - Hashed build assets, DuckDB-Wasm bundles/extensions, fonts and samples: cache first.
 // - API and RSC data: network only. A failed RSC fetch makes Next fall back to a full page
 //   load, which the page cache then serves.
-const VERSION = "arthur-v3";
+const VERSION = "truefield-v4";
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
 

@@ -95,7 +95,7 @@ async function create(dbName: string | null): Promise<BrowserEngine> {
       }
       opfsFile = `${dbName}.duckdb`;
     } catch (e) {
-      console.warn("[arthur] OPFS unavailable, using memory:", e instanceof Error ? e.message : String(e));
+      console.warn("[truefield] OPFS unavailable, using memory:", e instanceof Error ? e.message : String(e));
       opfsFile = null; // e.g. the project is open in another tab, which holds the file
     }
   }
@@ -107,7 +107,7 @@ async function create(dbName: string | null): Promise<BrowserEngine> {
       await conn.query("USE project");
       persistent = true;
     } catch (e) {
-      console.warn("[arthur] couldn't attach the project database, using memory:", e);
+      console.warn("[truefield] couldn't attach the project database, using memory:", e);
       persistent = false;
     }
   }

@@ -4,12 +4,12 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const root = mkdtempSync(path.join(os.tmpdir(), "arthur-flow-"));
+const root = mkdtempSync(path.join(os.tmpdir(), "truefield-flow-"));
 process.env.DATABASE_URL ??= "postgres://postgres@localhost:54329/arthur_test";
-process.env.ARTHUR_FS_STORAGE = path.join(root, "storage");
-process.env.ARTHUR_WORK_DIR = path.join(root, "work");
-process.env.ARTHUR_PART_SIZE = String(5 * 1024 * 1024);
-process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
+process.env.TRUEFIELD_FS_STORAGE = path.join(root, "storage");
+process.env.TRUEFIELD_WORK_DIR = path.join(root, "work");
+process.env.TRUEFIELD_PART_SIZE = String(5 * 1024 * 1024);
+process.env.TRUEFIELD_QUOTA_BYTES = String(20 * 1024 * 1024);
 
 const { emptyProject } = await import("@/lib/model/schema");
 const svc = await import("./service");
@@ -71,7 +71,7 @@ describe("server mode flow", () => {
     const token = new URL(grant.url).searchParams.get("t")!;
     const { verifyPartToken } = await import("./storage");
     const g = verifyPartToken(token)!;
-    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    await fsStorage(process.env.TRUEFIELD_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
 
     const { jobId } = await svc.completeUpload(A, plan.uploadId);
     expect((await svc.getJob(A, jobId)).status).toBe("queued");
@@ -96,7 +96,7 @@ describe("server mode flow", () => {
     const first = await start("key-1");
     expect(first.partsDone).toEqual([]);
     const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, first.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
-    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    await fsStorage(process.env.TRUEFIELD_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
     const again = await start("key-1");
     expect(again).toMatchObject({ uploadId: first.uploadId, sourceId: first.sourceId, partsDone: [1] });
     // A different file with the same name and size starts fresh.
@@ -112,7 +112,7 @@ describe("server mode flow", () => {
     const start = () => svc.startUpload(A, pid, { fileName: file.name, size, name: "near", options, consent: consent(size, file.name), fileKey: file.key });
     const first = await start();
     expect(first.partsTotal).toBe(2);
-    const st = fsStorage(process.env.ARTHUR_FS_STORAGE!);
+    const st = fsStorage(process.env.TRUEFIELD_FS_STORAGE!);
     const grant = async (n: number) => (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, first.uploadId, n, "http://localhost")).url).searchParams.get("t")!)!;
     const g1 = await grant(1);
     expect(g1.size).toBe(5 * 1024 * 1024);
@@ -145,7 +145,7 @@ describe("server mode flow", () => {
     await svc.createProject(B, pb);
     const plan = await svc.startUpload(B, pb.id, { fileName: "secret.csv", size: csv.length, name: "secret", options, consent: consent(csv.length, "secret.csv") });
     const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(B, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
-    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    await fsStorage(process.env.TRUEFIELD_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
     await svc.completeUpload(B, plan.uploadId);
     // A queues an ingest job in A's project whose payload names B's upload.
     const { asUser } = await import("./db");
@@ -160,7 +160,7 @@ describe("server mode flow", () => {
     await svc.deleteProject(B, pb.id);
   });
 
-  it("rejects project ids that aren't Arthur's shape", async () => {
+  it("rejects project ids that aren't Truefield's shape", async () => {
     await expect(svc.createProject(A, { ...emptyProject("Bad", "server"), id: "prj_../../etc" })).rejects.toMatchObject({ status: 400 });
   });
 
@@ -182,7 +182,7 @@ describe("server mode flow", () => {
     await svc.createProject(who, p);
     const plan = await svc.startUpload(who, p.id, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
     const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(who, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
-    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv, g.size);
+    await fsStorage(process.env.TRUEFIELD_FS_STORAGE!).writePart(g.multipartId, g.part, csv, g.size);
     const { jobId } = await svc.completeUpload(who, plan.uploadId);
     await runIngest(jobId);
     const { project } = await svc.getProject(who, p.id);
@@ -193,7 +193,7 @@ describe("server mode flow", () => {
     const { pid: q, table } = await ingested(A, "Admission");
     await asService((tx) => tx`UPDATE public.accounts SET query_ms_today = 0, usage_day = current_date WHERE owner = ${A}`);
     // Room for one reservation of the 90 s deadline, not two.
-    process.env.ARTHUR_QUERY_MS_PER_DAY = String(100_000);
+    process.env.TRUEFIELD_QUERY_MS_PER_DAY = String(100_000);
     try {
       const both = await Promise.allSettled([runProjectQuery(A, q, `SELECT count(*) FROM ${table}`), runProjectQuery(A, q, `SELECT count(*) FROM ${table}`)]);
       expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
@@ -203,7 +203,7 @@ describe("server mode flow", () => {
       expect(Number(a!.ms)).toBeLessThan(20_000);
       await expect(runProjectQuery(A, q, `SELECT count(*) FROM ${table}`)).resolves.toBeTruthy();
     } finally {
-      delete process.env.ARTHUR_QUERY_MS_PER_DAY;
+      delete process.env.TRUEFIELD_QUERY_MS_PER_DAY;
     }
   });
 
@@ -224,12 +224,12 @@ describe("server mode flow", () => {
     const grant = verifyDownloadToken(new URL(csvOut.url).searchParams.get("d")!)!;
     expect(grant.key.startsWith(keys.project(A, q))).toBe(true);
     const { readFileSync } = await import("node:fs");
-    const text = readFileSync(fsStorage(process.env.ARTHUR_FS_STORAGE!).pathFor(grant.key), "utf8").split("\n");
+    const text = readFileSync(fsStorage(process.env.TRUEFIELD_FS_STORAGE!).pathFor(grant.key), "utf8").split("\n");
     expect(text[0]).toBe("major,score");
     expect(text[1]).toBe("Math,50");
     const pq = await exportProjectQuery(A, q, sql, "parquet", "http://localhost", "survey.parquet");
     const pqKey = verifyDownloadToken(new URL(pq.url).searchParams.get("d")!)!.key;
-    expect(readFileSync(fsStorage(process.env.ARTHUR_FS_STORAGE!).pathFor(pqKey)).subarray(0, 4).toString()).toBe("PAR1");
+    expect(readFileSync(fsStorage(process.env.TRUEFIELD_FS_STORAGE!).pathFor(pqKey)).subarray(0, 4).toString()).toBe("PAR1");
     // Another user can't export from this project, and a guarded query can't read files.
     await expect(exportProjectQuery(B, q, sql, "csv", "http://localhost", "x.csv")).rejects.toMatchObject({ status: 404 });
     await expect(exportProjectQuery(A, q, "SELECT * FROM read_csv('/etc/passwd')", "csv", "http://localhost", "x.csv")).rejects.toMatchObject({ status: 400 });
@@ -237,14 +237,14 @@ describe("server mode flow", () => {
     expect(verifyDownloadToken(new URL(csvOut.url).searchParams.get("d")!.replace(/\.[^.]+$/, ".AAAA"))).toBeNull();
   });
 
-  it("a purge aborts multipart uploads storage holds under the project, even ones Arthur never recorded", async () => {
+  it("a purge aborts multipart uploads storage holds under the project, even ones Truefield never recorded", async () => {
     const p = emptyProject("Creation race", "server");
     await svc.createProject(A, p);
-    const st = fsStorage(process.env.ARTHUR_FS_STORAGE!);
+    const st = fsStorage(process.env.TRUEFIELD_FS_STORAGE!);
     // As if storage created the upload but the id never reached the database.
     const mid = await st.createMultipart(`${keys.project(A, p.id)}src_x/r1/original`);
     const { existsSync } = await import("node:fs");
-    const dir = path.join(process.env.ARTHUR_FS_STORAGE!, "multipart", mid);
+    const dir = path.join(process.env.TRUEFIELD_FS_STORAGE!, "multipart", mid);
     expect(existsSync(dir)).toBe(true);
     await svc.deleteProject(A, p.id);
     await runPurges({ settleMs: 0, everyMs: 0 });
@@ -256,7 +256,7 @@ describe("server mode flow", () => {
     await svc.createProject(A, p);
     const plan = await svc.startUpload(A, p.id, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
     const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
-    const st = fsStorage(process.env.ARTHUR_FS_STORAGE!);
+    const st = fsStorage(process.env.TRUEFIELD_FS_STORAGE!);
     await st.writePart(g.multipartId, 1, csv, g.size);
     // The first attempt completed the object in storage, then crashed before recording the job.
     const [u] = await asService((tx) => tx<{ object_key: string }[]>`SELECT object_key FROM public.uploads WHERE id = ${plan.uploadId}`);
@@ -293,17 +293,17 @@ describe("server mode flow", () => {
     // The start reservation (2 × size) fits; the real Parquet copy (its metadata alone is far larger
     // than this tiny CSV) doesn't.
     const tiny = Buffer.from("a\n1\n");
-    process.env.ARTHUR_QUOTA_BYTES = String(tiny.length * 2);
+    process.env.TRUEFIELD_QUOTA_BYTES = String(tiny.length * 2);
     try {
       const r = await ingested(C, "Too big once processed", tiny);
       const job = await svc.getJob(C, r.jobId);
       expect(job.status).toBe("failed");
       expect(job.error).toMatch(/doesn.t fit/);
       const { readdirSync } = await import("node:fs");
-      const stored = readdirSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", keys.project(C, r.pid)), { recursive: true }).map(String);
+      const stored = readdirSync(path.join(process.env.TRUEFIELD_FS_STORAGE!, "objects", keys.project(C, r.pid)), { recursive: true }).map(String);
       expect(stored.filter((f) => f.endsWith("derived.parquet"))).toEqual([]);
     } finally {
-      process.env.ARTHUR_QUOTA_BYTES = String(20 * 1024 * 1024);
+      process.env.TRUEFIELD_QUOTA_BYTES = String(20 * 1024 * 1024);
       await asService((tx) => tx`DELETE FROM public.projects WHERE owner = ${C}`);
     }
   });
@@ -313,18 +313,18 @@ describe("server mode flow", () => {
     await svc.createProject(A, p2);
     const plan = await svc.startUpload(A, p2.id, { fileName: "survey.csv", size: csv.length, name: "survey", options, consent: consent(csv.length) });
     const g = (await import("./storage")).verifyPartToken(new URL((await svc.grantPart(A, plan.uploadId, 1, "http://localhost")).url).searchParams.get("t")!)!;
-    await fsStorage(process.env.ARTHUR_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
+    await fsStorage(process.env.TRUEFIELD_FS_STORAGE!).writePart(g.multipartId, g.part, csv);
     const { jobId } = await svc.completeUpload(A, plan.uploadId);
     await svc.deleteProject(A, p2.id);
     await expect(runIngest(jobId)).resolves.toBeTypeOf("boolean");
     await expect(svc.getProject(A, p2.id)).rejects.toMatchObject({ status: 404 });
-    expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", "u", A, p2.id))).toBe(false);
+    expect(existsSync(path.join(process.env.TRUEFIELD_FS_STORAGE!, "objects", "u", A, p2.id))).toBe(false);
   });
 
   it("a delete queues a durable purge that also sweeps files written after it", async () => {
     const p3 = emptyProject("Purge me", "server");
     await svc.createProject(W, p3);
-    const store = fsStorage(process.env.ARTHUR_FS_STORAGE!);
+    const store = fsStorage(process.env.TRUEFIELD_FS_STORAGE!);
     const prefix = keys.project(W, p3.id);
     const file = path.join(root, "late.bin");
     (await import("node:fs")).writeFileSync(file, "x");
@@ -335,9 +335,9 @@ describe("server mode flow", () => {
     expect(row).toMatchObject({ prefix, done_at: null });
     // A late ingest attempt uploads after the delete; the next sweep removes it and settles the purge.
     await store.upload(`${prefix}src_x/late/derived.parquet`, file);
-    expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(true);
+    expect(existsSync(path.join(process.env.TRUEFIELD_FS_STORAGE!, "objects", prefix))).toBe(true);
     await runPurges({ settleMs: 0, everyMs: 0 });
-    expect(existsSync(path.join(process.env.ARTHUR_FS_STORAGE!, "objects", prefix))).toBe(false);
+    expect(existsSync(path.join(process.env.TRUEFIELD_FS_STORAGE!, "objects", prefix))).toBe(false);
     const [after] = await asService((tx) => tx<{ done_at: Date | null }[]>`SELECT done_at FROM public.purges WHERE project_id = ${p3.id}`);
     expect(after!.done_at).not.toBeNull();
   });
@@ -373,7 +373,7 @@ describe("server mode flow", () => {
   });
 
   it("deletes the project, its rows and its stored files", async () => {
-    const objects = path.join(process.env.ARTHUR_FS_STORAGE!, "objects", "u", A, pid);
+    const objects = path.join(process.env.TRUEFIELD_FS_STORAGE!, "objects", "u", A, pid);
     expect(existsSync(objects)).toBe(true);
     await expect(svc.deleteProject(B, pid)).rejects.toMatchObject({ status: 404 });
     await svc.deleteProject(A, pid);

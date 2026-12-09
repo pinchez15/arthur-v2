@@ -1,6 +1,6 @@
 "use client";
 // Guided assignment checklist (decision D2). Each step's title takes you to where it's done;
-// steps Arthur can't verify (check, clean) have their own tick box, separate from the link.
+// steps Truefield can't verify (check, clean) have their own tick box, separate from the link.
 import { motion } from "motion/react";
 import { Check, GraduationCap } from "lucide-react";
 import { railSteps, type RailStep } from "@/lib/analysis/assignment";

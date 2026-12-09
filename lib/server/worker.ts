@@ -16,16 +16,16 @@ import { limits } from "./config";
 import { keys, storage } from "./storage";
 import { ApiError } from "./service";
 
-const WORK = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_WORK_DIR ?? path.join(os.tmpdir(), "arthur-work"));
+const WORK = () => path.resolve(/*turbopackIgnore: true*/ process.env.TRUEFIELD_WORK_DIR ?? path.join(os.tmpdir(), "truefield-work"));
 const LEASE_MS = 10 * 60_000;
 const envNum = (k: string, d: number) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
 /**
- * Longest an ingest may run: under the function's own time limit on Vercel (ARTHUR_INGEST_DEADLINE_MS).
+ * Longest an ingest may run: under the function's own time limit on Vercel (TRUEFIELD_INGEST_DEADLINE_MS).
  * A purge waits this long plus a lease before it settles.
  */
-export const INGEST_DEADLINE_MS = envNum("ARTHUR_INGEST_DEADLINE_MS", 30 * 60_000);
+export const INGEST_DEADLINE_MS = envNum("TRUEFIELD_INGEST_DEADLINE_MS", 30 * 60_000);
 /** Engine memory and scratch per job, sized to the function (Vercel /tmp and memory). */
-const ENGINE = () => ({ memoryMb: envNum("ARTHUR_ENGINE_MEMORY_MB", 1024), tempMb: envNum("ARTHUR_ENGINE_TEMP_MB", 1024), threads: envNum("ARTHUR_ENGINE_THREADS", 2) });
+const ENGINE = () => ({ memoryMb: envNum("TRUEFIELD_ENGINE_MEMORY_MB", 1024), tempMb: envNum("TRUEFIELD_ENGINE_TEMP_MB", 1024), threads: envNum("TRUEFIELD_ENGINE_THREADS", 2) });
 const workerId = `w_${process.pid}_${randomBytes(3).toString("hex")}`;
 
 // ---------------------------------------------------------------- ingest
@@ -90,7 +90,7 @@ export async function runIngest(jobId?: string): Promise<boolean> {
       signal: lost.signal,
     });
     if (lost.signal.aborted) throw new LeaseLost();
-    if (!r.ok) throw new Error(r.kind === "timeout" ? "Reading the file took too long." : r.kind === "too_large" ? r.reason : `Arthur couldn't read this file: ${r.reason}`);
+    if (!r.ok) throw new Error(r.kind === "timeout" ? "Reading the file took too long." : r.kind === "too_large" ? r.reason : `Truefield couldn't read this file: ${r.reason}`);
 
     // The processed copy counts against the quota (D24): check its real size before storing it.
     // Usage without this source's own reservation, plus what it will really hold.
@@ -214,7 +214,7 @@ export async function runPurges(opts: { settleMs?: number; everyMs?: number } = 
       const pending: { key: string; id: string }[] = [];
       for (const m of p.multiparts) await storage().abortMultipart(m.key, m.id).catch(() => pending.push(m));
       if (pending.length !== p.multiparts.length) await asService((tx) => tx`UPDATE public.purges SET multiparts = ${tx.json(pending as never)} WHERE id = ${p.id}`);
-      // Then ask storage itself: an upload whose id never reached Arthur's records is found by prefix.
+      // Then ask storage itself: an upload whose id never reached Truefield's records is found by prefix.
       await storage().abortUploadsUnder(p.prefix);
       await storage().removePrefix(p.prefix);
       if (pending.length) throw new Error(`${pending.length} multipart upload(s) not yet aborted`);

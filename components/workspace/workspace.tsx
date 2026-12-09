@@ -70,7 +70,7 @@ export function Workspace({ id: routeId }: { id: string }) {
       }
       if (cancelled) return;
       // Handy for diagnosing performance from the browser console; exposes nothing beyond this tab's own data.
-      (globalThis as unknown as { __arthurEngine?: Engine }).__arthurEngine = engine;
+      (globalThis as unknown as { __truefieldEngine?: Engine }).__truefieldEngine = engine;
       setEngine(engine);
       const sample = params.get("sample");
       if (sample) {

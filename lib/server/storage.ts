@@ -29,7 +29,7 @@ export interface Storage {
   removePrefix(prefix: string): Promise<void>;
   /**
    * Aborts every in-progress multipart upload whose key is under `prefix`, found by asking storage
-   * (not from Arthur's records), so an upload whose id was never recorded is still cleaned up.
+   * (not from Truefield's records), so an upload whose id was never recorded is still cleaned up.
    */
   abortUploadsUnder(prefix: string): Promise<number>;
   /**
@@ -70,7 +70,7 @@ export class PartSizeError extends Error {
 
 let cached: Storage | null = null;
 export function storage(): Storage {
-  if (!cached) cached = process.env.S3_ENDPOINT ? s3Storage() : fsStorage(path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_FS_STORAGE ?? ".data/storage"));
+  if (!cached) cached = process.env.S3_ENDPOINT ? s3Storage() : fsStorage(path.resolve(/*turbopackIgnore: true*/ process.env.TRUEFIELD_FS_STORAGE ?? ".data/storage"));
   return cached;
 }
 
@@ -85,7 +85,7 @@ const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
 
 // ---------------------------------------------------------------- fs adapter (development)
 
-const tokenSecret = () => process.env.ARTHUR_DEV_SECRET ?? "arthur-dev-only-secret";
+const tokenSecret = () => process.env.TRUEFIELD_DEV_SECRET ?? "truefield-dev-only-secret";
 
 export function signPartToken(multipartId: string, part: number, expires: number, size: number): string {
   const body = `${multipartId}.${part}.${size}.${expires}`;

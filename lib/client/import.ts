@@ -138,7 +138,7 @@ export function relinkProblem(before: Column[], after: Column[]): string | null 
 }
 
 const OUT_OF_ROOM =
-  "Your browser ran out of storage for Arthur, so this file wasn't saved. Delete projects you no longer need, or turn off \u201cKeep a copy on this device\u201d to work with it for this session only.";
+  "Your browser ran out of storage for Truefield, so this file wasn't saved. Delete projects you no longer need, or turn off \u201cKeep a copy on this device\u201d to work with it for this session only.";
 
 export const isQuotaError = (e: unknown) => /quota|QuotaExceeded|no space|disk is full|out of space/i.test(e instanceof Error ? `${e.name} ${e.message}` : String(e));
 

@@ -1,6 +1,6 @@
 # Build plan
 
-The working plan for building Arthur unsupervised. Update the checkboxes as work lands; this file is how a fresh session resumes. Decisions taken without Nate are in `docs/DECISIONS.md`.
+The working plan for building Truefield unsupervised. Update the checkboxes as work lands; this file is how a fresh session resumes. Decisions taken without Nate are in `docs/DECISIONS.md`.
 
 ## Ground rules
 

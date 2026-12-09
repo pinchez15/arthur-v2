@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// Teach tailwind-merge Arthur's custom type scale, so `text-body-sm` is a font size, not a color
+// Teach tailwind-merge Truefield's custom type scale, so `text-body-sm` is a font size, not a color
 // (otherwise `cn("text-white", "text-body-sm")` silently drops the color).
 const twMerge = extendTailwindMerge({
   extend: {

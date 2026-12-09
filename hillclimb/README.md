@@ -1,6 +1,6 @@
 # Hill climb
 
-Every issue on Arthur gets climbed against a second LLM before it lands. Claude writes the solution. Codex (`gpt-6.2-sol`, read-only sandbox) solves the same issue blind, then judges each of Claude's rounds against `docs/PRD.md` and `rubric.md`. A round counts only if it beats the best score so far.
+Every issue on Truefield gets climbed against a second LLM before it lands. Claude writes the solution. Codex (`gpt-6.2-sol`, read-only sandbox) solves the same issue blind, then judges each of Claude's rounds against `docs/PRD.md` and `rubric.md`. A round counts only if it beats the best score so far.
 
 ## When to climb
 

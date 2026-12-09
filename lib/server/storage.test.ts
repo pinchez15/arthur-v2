@@ -21,7 +21,7 @@ describe("SigV4 presign", () => {
 });
 
 describe("fs storage", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "arthur-store-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "truefield-store-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   it("assembles multipart parts in order and cleans up", async () => {
@@ -57,7 +57,7 @@ describe("fs storage", () => {
   it("a part of the wrong length is refused and leaves nothing behind", async () => {
     const os = await import("node:os");
     const { mkdtempSync, readdirSync } = await import("node:fs");
-    const root = mkdtempSync(path.join(os.tmpdir(), "arthur-part-"));
+    const root = mkdtempSync(path.join(os.tmpdir(), "truefield-part-"));
     const st = fsStorage(root);
     const mid = await st.createMultipart("u/x/prj_abcdef/src_1/r1/original");
     await expect(st.writePart(mid, 1, Buffer.from("123456"), 5)).rejects.toThrow(/size/);

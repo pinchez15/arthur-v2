@@ -5,7 +5,7 @@
 //   category = i % 10
 //   value    = i % 100, zero-padded to 3 digits, blank when 0 (so 1 in 100 rows is null)
 //   note     = "x" padding to reach 100 bytes; every 1,000,000th row (i % 1e6 === 0) starts with the
-//              privacy canary ARTHUR_CANARY_7f3e, same width. The privacy test must find no request carrying it.
+//              privacy canary TRUEFIELD_CANARY_7f3e, same width. The privacy test must find no request carrying it.
 // Usage: node bench/gen-csv.mjs <out.csv> [rows=10000000]
 import fs from "node:fs";
 
@@ -16,7 +16,7 @@ if (!Number.isInteger(rows) || rows < 1 || rows > 1e8) { console.error("rows mus
 
 const HEADER = "id,category,value,note\n";
 const ROW_BYTES = 100;
-export const CANARY = "ARTHUR_CANARY_7f3e";
+export const CANARY = "TRUEFIELD_CANARY_7f3e";
 const row = (i) => {
   const v = i % 100;
   const head = `${String(i).padStart(8, "0")},${i % 10},${v ? String(v).padStart(3, "0") : ""},`;

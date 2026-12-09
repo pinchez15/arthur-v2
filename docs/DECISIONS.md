@@ -53,13 +53,13 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 **Problem.** The query route ran the sandbox inside the web function, which has no OS isolation (stack-v2 round-2 blocker).
 
 **Decision.**
-- With `ARTHUR_WORKER_URL` set, the web tier authenticates the user and forwards `{uid, projectId, sql}` to the worker's `POST /query`, using the bearer `ARTHUR_WORKER_TOKEN`. The worker runs `runProjectQuery` as that user, so RLS and the sandbox still apply.
+- With `TRUEFIELD_WORKER_URL` set, the web tier authenticates the user and forwards `{uid, projectId, sql}` to the worker's `POST /query`, using the bearer `TRUEFIELD_WORKER_TOKEN`. The worker runs `runProjectQuery` as that user, so RLS and the sandbox still apply.
 - Unauthorised callers get a bare 404.
 - On Vercel without a worker URL, the route refuses (503) instead of running the sandbox in-process. Development and single-box installs still run it in-process.
-- Ingest wake-ups go to `ARTHUR_WORKER_URL/wake`.
+- Ingest wake-ups go to `TRUEFIELD_WORKER_URL/wake`.
 - The sandbox output cap is 4,000,000 bytes, below the hosted function's 4.5 MB response limit.
 
-**Evidence.** `flow.test.ts`: "runs the query on the worker process when ARTHUR_WORKER_URL is set". The test spawns the real worker and checks ownership, the file-read refusal and the token gate.
+**Evidence.** `flow.test.ts`: "runs the query on the worker process when TRUEFIELD_WORKER_URL is set". The test spawns the real worker and checks ownership, the file-read refusal and the token gate.
 
 ## D20. Exact timestamp text in both engines
 
@@ -87,7 +87,7 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 - Storage keys are built only by `keys.*`. Each segment passes through `safe()`. Project ids must match the `prj_` shape. The worker refuses (`assertOwnedKey`) any object key outside `u/<owner>/<project>/`.
 - An ingest job reads only the upload bound to its owner, project and source with status `completed`.
 - Each derived file is written under `<job>-a<attempt>`. A worker that loses its lease removes its own folder and can't overwrite the winner.
-- In production the query sandbox refuses to run without the OS wrapper (`SANDBOX_WRAPPER`) unless `ARTHUR_ALLOW_UNWRAPPED_SANDBOX=1` is set on purpose.
+- In production the query sandbox refuses to run without the OS wrapper (`SANDBOX_WRAPPER`) unless `TRUEFIELD_ALLOW_UNWRAPPED_SANDBOX=1` is set on purpose.
 
 **Evidence.** `rls.test.ts` (the Data API role is denied); `flow.test.ts` (forged ingest, project-id shape, lease loss); `sandbox.test.ts` (wrapper required).
 
@@ -131,7 +131,7 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
   - `prlimit` caps file size and CPU seconds;
   - jobs run as the unprivileged `arthur-sandbox` user.
 - When `NODE_ENV=production`, the worker runs `checkSandboxBoundary()` at startup and exits non-zero if any sentinel escapes. The sentinels test network reach, allocating 3× the memory limit, and writing outside the job directory. `pnpm worker --check-sandbox` runs the same check as a deploy gate.
-- Production has no override: `ARTHUR_ALLOW_UNWRAPPED_SANDBOX` is ignored there.
+- Production has no override: `TRUEFIELD_ALLOW_UNWRAPPED_SANDBOX` is ignored there.
 - Each sandbox runs in its own process group, so the deadline kills the whole tree. An external SIGKILL is reported as a memory stop (`killed`), not as a generic crash.
 - A production web process never runs ingest. Without a worker URL, the job stays queued for the polling worker.
 
@@ -196,7 +196,7 @@ Decisions taken while building without Nate. Each one names the PRD gap it fills
 |---|---|---|
 | Worker | m7g.xlarge on demand ≈ $0.163/h, always on | ≈ $120/month |
 | Scratch and cache disk | 100 GiB gp3 ≈ $0.08/GiB-month | ≈ $8/month |
-| Storage | Supabase Pro includes 100 GB, then ≈ $0.021/GB-month. Arthur stores the original plus the processed copy (≈ 2× the upload) | ≈ $0.04 per uploaded GB-month beyond the included 100 GB |
+| Storage | Supabase Pro includes 100 GB, then ≈ $0.021/GB-month. Truefield stores the original plus the processed copy (≈ 2× the upload) | ≈ $0.04 per uploaded GB-month beyond the included 100 GB |
 | Staging transfer | The processed copy moves from Storage to the worker once per cold cache. Supabase egress beyond the included 250 GB ≈ $0.09/GB | ≈ $0.09 per cold GB staged; warm queries cost nothing extra |
 | Query time | One worker-hour spread over 4 slots | ≈ $0.04 per query-hour at full use; ≈ $0.16 per query-hour at 25% use (the realistic pilot figure) |
 
@@ -207,14 +207,14 @@ The D6 defaults (5 GB per account, 60 query-minutes a day) work out to roughly $
 **Nate's direction (2026-12-04):** use the standard stack, which is Clerk, Supabase and Vercel, and finish the app. There is no separate worker host.
 
 **Where server work runs.**
-- **Ingest** runs in the upload-complete route's `after()`, in the same function, with `maxDuration` 800 s on Pro and a 720 s ingest deadline (`ARTHUR_INGEST_DEADLINE_MS`).
+- **Ingest** runs in the upload-complete route's `after()`, in the same function, with `maxDuration` 800 s on Pro and a 720 s ingest deadline (`TRUEFIELD_INGEST_DEADLINE_MS`).
 - **Queries and exports** run in their own routes (120 s).
 - **A Vercel cron** (`/api/cron/sweep`, every 5 minutes, `CRON_SECRET`) does the background work:
   - resumes ingests that a crashed or timed-out function left queued or leased (same lease, attempt and fence rules as D18 and D27);
   - sweeps purges;
   - expires stale uploads;
   - retires projects past retention.
-- Function memory is Vercel's Performance tier. Each job gets `ARTHUR_ENGINE_MEMORY_MB`.
+- Function memory is Vercel's Performance tier. Each job gets `TRUEFIELD_ENGINE_MEMORY_MB`.
 
 **The engine** (`lib/server/engine.ts`). Each job gets a fresh in-memory native DuckDB:
 - **No credentials in the engine.** Inputs are Supabase signed links to single objects (they answer HEAD and ranged GET), or exact paths on filesystem storage in development. A link grants read access to that one object for the job's duration.
@@ -245,8 +245,8 @@ The D6 defaults (5 GB per account, 60 query-minutes a day) work out to roughly $
 
 **Database.**
 - Migrations 0009 and 0010 make hosted Supabase safe:
-  - the Data API roles (anon, authenticated) have no access to Arthur's tables, sequences or functions;
-  - `requesting_user()` reads the claims Arthur's server sets, without Supabase's `auth` schema.
+  - the Data API roles (anon, authenticated) have no access to Truefield's tables, sequences or functions;
+  - `requesting_user()` reads the claims Truefield's server sets, without Supabase's `auth` schema.
 - The RLS and flow suites pass against the hosted project with two accounts.
 
 **Auth.**
@@ -256,3 +256,12 @@ The D6 defaults (5 GB per account, 60 query-minutes a day) work out to roughly $
 - The browser client loads only for someone who has signed in on that browser, and keeps the one-minute session token fresh. A visitor who only uses local projects never contacts Clerk, and the offline and privacy e2e test checks this.
 
 **Inngest** is not used. The job table plus `after()` plus the cron covers durability and retries at pilot scale.
+
+## D32. The product is Truefield (2026-12-09)
+
+Nate: "The name Arthur does not work. We cannot use it, so we're going to switch it to Truefield." Branding is otherwise unchanged.
+
+- Production is https://truefield.io (registered with Vercel); `www.truefield.io` redirects to it with a 308.
+- Renamed: every user-visible string, the project backup format (`.truefield`, format `truefield-project`), environment variables (`TRUEFIELD_*`), the service worker cache (`truefield-v4`), the account flag, the dev session cookie and the package name.
+- Kept, because they name stored data that no user sees: the browser database `arthur`, OPFS files `arthur_<project>`, the Supabase project and bucket `arthur`, the Postgres role `arthur_app`, and the Vercel project `arthur`. Renaming them would orphan existing projects for no visible gain.
+- `.arthur` backups made before the rename still import.

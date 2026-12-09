@@ -1,4 +1,4 @@
-// Arthur's Vega-Lite theme. Categorical palette: the dataviz reference instance (validated:
+// Truefield's Vega-Lite theme. Categorical palette: the dataviz reference instance (validated:
 // adjacent CVD ΔE ≥ 11.8, normal-vision ≥ 20.5 on #fff). Four slots are below 3:1 against white,
 // so relief is required: every chart has a table view and optional direct labels (decision D12).
 import { CHART, COLOR } from "@/lib/design/tokens";

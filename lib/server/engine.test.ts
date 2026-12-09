@@ -13,8 +13,8 @@ let outside: string;
 let parquet: string;
 
 beforeAll(async () => {
-  work = mkdtempSync(path.join(os.tmpdir(), "arthur-job-"));
-  outside = mkdtempSync(path.join(os.tmpdir(), "arthur-secret-"));
+  work = mkdtempSync(path.join(os.tmpdir(), "truefield-job-"));
+  outside = mkdtempSync(path.join(os.tmpdir(), "truefield-secret-"));
   writeFileSync(path.join(outside, "sentinel.csv"), "secret\nTOP_SECRET_SENTINEL\n");
   parquet = path.join(outside, "derived.parquet");
   const db = await NativeEngine.open();
@@ -113,7 +113,7 @@ describe("server analysis engine", () => {
   });
 
   it("imports a CSV to Parquet in the work directory, reading only that file", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "arthur-ingest-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "truefield-ingest-"));
     const csv = path.join(outside, "survey.csv");
     writeFileSync(csv, "major,score\nMath,90\nBio,85\nMath,70\n");
     const o = ImportOptions.parse({ format: "csv" });
@@ -131,7 +131,7 @@ describe("server analysis engine", () => {
   });
 
   it("exports a result as CSV inside the work directory", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "arthur-export-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "truefield-export-"));
     const r = await runEngineJob({ mode: "export", exportFormat: "csv", workDir: dir, inputs: [parquet], prelude: [`CREATE VIEW input AS SELECT * FROM read_parquet('${parquet}')`], sql: "SELECT cat FROM input LIMIT 3", untrusted: true });
     expect(r.ok && r.rowCount === 3).toBe(true);
     expect(existsSync(path.join(dir, "export.csv"))).toBe(true);

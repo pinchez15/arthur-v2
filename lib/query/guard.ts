@@ -22,7 +22,7 @@ export function checkSerialized(json: string): GuardResult {
   const t = tree as { error?: boolean; error_message?: string; statements?: unknown[] };
   if (t.error) {
     const msg = t.error_message ?? "";
-    if (/Only SELECT statements/i.test(msg)) return { ok: false, reason: "Only SELECT queries are allowed here. Arthur never changes your data from the SQL editor." };
+    if (/Only SELECT statements/i.test(msg)) return { ok: false, reason: "Only SELECT queries are allowed here. Truefield never changes your data from the SQL editor." };
     return { ok: false, reason: msg.replace(/^Parser Error: /, "") || "The query could not be parsed." };
   }
   if (!Array.isArray(t.statements) || t.statements.length !== 1) return { ok: false, reason: "Run one query at a time (remove the extra semicolon-separated statements)." };

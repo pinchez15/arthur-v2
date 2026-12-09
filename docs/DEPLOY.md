@@ -1,17 +1,17 @@
-# Deploying Arthur
+# Deploying Truefield
 
-Arthur runs on the standard stack: Vercel (app and server compute), Supabase (Postgres and Storage) and Clerk (accounts). Local projects need none of it. Server projects need all three (D31).
+Truefield runs on the standard stack: Vercel (app and server compute), Supabase (Postgres and Storage) and Clerk (accounts). Local projects need none of it. Server projects need all three (D31).
 
 ## Current pilot
 
 | Piece | Where |
 |---|---|
-| App | Vercel project `arthur` (team nate-cappaworkco's projects), region iad1, production at https://arthur-blond-six.vercel.app |
+| App | Vercel project `arthur` (team nate-cappaworkco's projects), region iad1, production at https://truefield.io (www redirects; the old https://arthur-blond-six.vercel.app still serves the same deployment) |
 | Database | Supabase project `arthur` (`bghgpmnmazljytanaflc`), CappaWork org, us-east-1. App connects through the transaction pooler (port 6543) |
 | Files | Supabase Storage, private bucket `arthur` |
 | Accounts | Clerk keyless development instance. Claim it from the `claim_url` in `.clerk/.tmp/keyless.json` (local, gitignored) |
 | Housekeeping | Vercel cron `/api/cron/sweep` every 5 minutes |
-| Storage limits | Project file size limit 5 GiB (Storage settings; Supabase's 50 MB default also caps multipart uploads). Bucket `arthur` limit 2 GiB, matching `ARTHUR_MAX_FILE_BYTES` |
+| Storage limits | Project file size limit 5 GiB (Storage settings; Supabase's 50 MB default also caps multipart uploads). Bucket `arthur` limit 2 GiB, matching `TRUEFIELD_MAX_FILE_BYTES` |
 
 ## Environment variables
 
@@ -26,10 +26,10 @@ Arthur runs on the standard stack: Vercel (app and server compute), Supabase (Po
 | `S3_REGION`, `S3_BUCKET` | `us-east-1`, `arthur` |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_SESSION_TOKEN` | Supabase S3 session-token mode: project ref, anon key, service-role key |
 | `CRON_SECRET` | Vercel sends it to the cron route as a Bearer token |
-| `ARTHUR_INGEST_DEADLINE_MS` | 720000, under the 800 s function limit |
-| `ARTHUR_ENGINE_MEMORY_MB`, `ARTHUR_ENGINE_TEMP_MB` | Engine memory and scratch per job (2048, 400) |
+| `TRUEFIELD_INGEST_DEADLINE_MS` | 720000, under the 800 s function limit |
+| `TRUEFIELD_ENGINE_MEMORY_MB`, `TRUEFIELD_ENGINE_TEMP_MB` | Engine memory and scratch per job (2048, 400) |
 
-Optional limits (D6): `ARTHUR_MAX_FILE_BYTES`, `ARTHUR_QUOTA_BYTES`, `ARTHUR_QUERY_MS_PER_DAY`, `ARTHUR_RETENTION_DAYS`.
+Optional limits (D6): `TRUEFIELD_MAX_FILE_BYTES`, `TRUEFIELD_QUOTA_BYTES`, `TRUEFIELD_QUERY_MS_PER_DAY`, `TRUEFIELD_RETENTION_DAYS`.
 
 ## Database migrations
 
@@ -55,7 +55,7 @@ Function memory is set to Performance in the project settings (`resourceConfig.f
 ```bash
 pnpm test                                   # unit and integration (local Postgres)
 pnpm exec playwright test                   # e2e against http://localhost:3211
-E2E_BASE=https://arthur-blond-six.vercel.app pnpm exec playwright test
+E2E_BASE=https://truefield.io pnpm exec playwright test
 ```
 
 The server e2e tests sign in as a Clerk test user from `.env.e2e.local` (`E2E_CLERK_EMAIL`, `E2E_CLERK_PASSWORD`; `+clerk_test` addresses verify with code 424242). `e2e/server-large.spec.ts` also needs `E2E_LARGE_FILE`, a CSV over 1 GB.
@@ -67,6 +67,6 @@ The server e2e tests sign in as a Clerk test user from `.env.e2e.local` (`E2E_CL
 
 ## Moving to production keys
 
-1. Claim the Clerk instance, create a production instance on Arthur's domain, and replace the two Clerk keys.
+1. Claim the Clerk instance, create a production instance on Truefield's domain, and replace the two Clerk keys.
 2. Add the domain to the Vercel project.
 3. Redeploy.

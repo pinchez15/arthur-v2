@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Arthur hill climb: Claude proposes, Codex (another LLM) competes and judges.
+// Truefield hill climb: Claude proposes, Codex (another LLM) competes and judges.
 // Usage:
 //   node hillclimb/hc.mjs new <slug> "<title>"   scaffold an issue
 //   node hillclimb/hc.mjs rival <slug>           Codex solves blind -> rival.md
@@ -65,8 +65,8 @@ function codex(prompt, outFile, { schema, images = [] } = {}) {
 function context() {
   return [
     "# Product context",
-    "The product is **Arthur**, a data storytelling app whose core is a deterministic story method engine (lib/story/), with a local (browser) and a server compute path.",
-    "Audiences: students and teachers, professionals, and AI agents calling Arthur over MCP. The PRD below is the source of truth for every decision.",
+    "The product is **Truefield**, a data storytelling app whose core is a deterministic story method engine (lib/story/), with a local (browser) and a server compute path.",
+    "Audiences: students and teachers, professionals, and AI agents calling Truefield over MCP. The PRD below is the source of truth for every decision.",
     "Studio defaults (pnpm, Next.js App Router, TypeScript, Clerk, Supabase Postgres + Storage with RLS, Inngest, Tailwind, shadcn/ui, Vercel) apply unless the PRD needs otherwise.",
     "", "## PRD", read(path.join(ROOT, "docs/PRD.md")),
     "", "## Rubric", read(path.join(HC, "rubric.md")),
@@ -241,9 +241,9 @@ function cmdUi(slug, roundArg) {
   const prior = judged(dir, "ui-judge").filter((r) => r.n < n).at(-1);
 
   const prompt = `# Product context
-The product is **Arthur**, a hosted, solo data visualization and storytelling web app with local (browser) and server compute modes (PRD at docs/PRD.md, read sections as needed).
+The product is **Truefield**, a hosted, solo data visualization and storytelling web app with local (browser) and server compute modes (PRD at docs/PRD.md, read sections as needed).
 Primary audiences: college students completing statistics/data-viz assignments, and professionals. Output is chart images for the user's own slides.
-Design source of truth: docs/DESIGN.md, an analytical ink-on-near-white design language. Arthur adapts it and must not impersonate the brand it was derived from.
+Design source of truth: docs/DESIGN.md, an analytical ink-on-near-white design language. Truefield adapts it and must not impersonate the brand it was derived from.
 
 ## UI/UX rubric
 ${read(path.join(HC, "ui-rubric.md"))}

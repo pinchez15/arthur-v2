@@ -328,7 +328,7 @@ export const Assignment = z.object({
 });
 export type Assignment = z.infer<typeof Assignment>;
 
-/** The author's story brief (PRD §7.9). Written by the author; Arthur never fills it in. */
+/** The author's story brief (PRD §7.9). Written by the author; Truefield never fills it in. */
 export const StoryBrief = z.object({
   audience: z.string().max(BRIEF_LIMITS.audience).default(""),
   action: z.string().max(BRIEF_LIMITS.action).default(""),

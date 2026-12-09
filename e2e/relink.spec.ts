@@ -12,12 +12,12 @@ test("relink refuses a mismatched file, then reconnects the original", async ({ 
   // The sample is imported once its dataset is listed (the description also says "344 penguins").
   await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
-  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
+  await page.waitForFunction(() => !!(globalThis as unknown as { __truefieldEngine?: unknown }).__truefieldEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500); // let the manifest save settle
 
   // Simulate cleared site data for this source: drop its table, then reopen the project.
   await page.evaluate(async () => {
-    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<{ rows: unknown[][] }>; dropTable(t: string): Promise<void> } }).__arthurEngine;
+    const e = (globalThis as unknown as { __truefieldEngine: { query(s: string): Promise<{ rows: unknown[][] }>; dropTable(t: string): Promise<void> } }).__truefieldEngine;
     const t = await e.query("SELECT table_name FROM duckdb_tables() WHERE starts_with(table_name, 'src_')");
     for (const [name] of t.rows) await e.dropTable(String(name));
   });
@@ -51,9 +51,9 @@ test("relink refuses a mismatched file, then reconnects the original", async ({ 
 });
 
 const srcTables = async (page: import("@playwright/test").Page) => {
-  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine);
+  await page.waitForFunction(() => !!(globalThis as unknown as { __truefieldEngine?: unknown }).__truefieldEngine);
   return page.evaluate(async () => {
-    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<{ rows: unknown[][] }> } }).__arthurEngine;
+    const e = (globalThis as unknown as { __truefieldEngine: { query(s: string): Promise<{ rows: unknown[][] }> } }).__truefieldEngine;
     return (await e.query("SELECT table_name FROM duckdb_tables() WHERE NOT temporary AND starts_with(table_name, 'src_') ORDER BY 1")).rows.map((r) => String(r[0]));
   });
 };
@@ -65,13 +65,13 @@ test("a crash between importing a relinked file and saving the project keeps the
   // The sample is imported once its dataset is listed (the description also says "344 penguins").
   await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
-  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
+  await page.waitForFunction(() => !!(globalThis as unknown as { __truefieldEngine?: unknown }).__truefieldEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   const [live] = await srcTables(page);
   expect(live).toBeTruthy();
   // A relink's new table, checkpointed, with the manifest save never reached: then the tab dies.
   await page.evaluate(async (t) => {
-    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<unknown> } }).__arthurEngine;
+    const e = (globalThis as unknown as { __truefieldEngine: { query(s: string): Promise<unknown> } }).__truefieldEngine;
     await e.query(`CREATE TABLE "${t}_v2_dead" AS SELECT * FROM "${t}" LIMIT 5`);
     await e.query("CHECKPOINT project");
   }, live!);
@@ -95,10 +95,10 @@ test("relinking a different file with the same columns asks first", async ({ pag
   // The sample is imported once its dataset is listed (the description also says "344 penguins").
   await expect(page.getByRole("button", { name: /^penguins/i }).first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("344").first()).toBeVisible({ timeout: 60_000 });
-  await page.waitForFunction(() => !!(globalThis as unknown as { __arthurEngine?: unknown }).__arthurEngine, null, { timeout: 60_000 });
+  await page.waitForFunction(() => !!(globalThis as unknown as { __truefieldEngine?: unknown }).__truefieldEngine, null, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   await page.evaluate(async () => {
-    const e = (globalThis as unknown as { __arthurEngine: { query(s: string): Promise<{ rows: unknown[][] }>; dropTable(t: string): Promise<void> } }).__arthurEngine;
+    const e = (globalThis as unknown as { __truefieldEngine: { query(s: string): Promise<{ rows: unknown[][] }>; dropTable(t: string): Promise<void> } }).__truefieldEngine;
     const t = await e.query("SELECT table_name FROM duckdb_tables() WHERE starts_with(table_name, 'src_')");
     for (const [name] of t.rows) await e.dropTable(String(name));
   });

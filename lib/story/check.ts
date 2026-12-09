@@ -93,7 +93,7 @@ export function namesOnly(title: string, fields: readonly string[]): boolean {
 export type HeadlineKind = "missing" | "default" | "descriptive" | "takeaway";
 
 /**
- * Classifies a headline. `defaultTitle` is the title Arthur generates for the chart, if known; `fields` are the
+ * Classifies a headline. `defaultTitle` is the title Truefield generates for the chart, if known; `fields` are the
  * chart's field names and axis titles. A takeaway states something: it isn't only names, and it has a statement
  * word or a number, or enough words to say something.
  */
@@ -117,7 +117,7 @@ export interface ChartCheckInput {
   worksheet: Worksheet;
   /** Result rows the chart is drawn from (fields x, y, c as compiled). Used only for counts and types. */
   values?: Row[] | null;
-  /** The title Arthur generates when the author types none. */
+  /** The title Truefield generates when the author types none. */
   defaultTitle?: string;
   /** Axis and legend titles as drawn, so a headline that repeats them counts as names. */
   axisTitles?: readonly (string | undefined)[];

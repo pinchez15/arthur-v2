@@ -58,7 +58,7 @@ describe("row-level security", () => {
     expect(rows.length).toBe(0);
   });
 
-  it("the Data API role can't touch Arthur's tables, even with a valid user claim", async () => {
+  it("the Data API role can't touch Truefield's tables, even with a valid user claim", async () => {
     for (const table of ["projects", "sources", "uploads", "jobs", "accounts", "purges"]) {
       await expect(
         asService(async (tx) => {

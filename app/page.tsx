@@ -18,7 +18,7 @@ export default function Landing() {
               Privacy
             </Link>
             <Button asChild variant="secondary" size="sm">
-              <Link href="/projects">Open Arthur</Link>
+              <Link href="/projects">Open Truefield</Link>
             </Button>
           </nav>
         </div>
@@ -61,7 +61,7 @@ export default function Landing() {
             <div className="mt-12 grid gap-4 md:grid-cols-3">
               {[
                 { icon: FileSpreadsheet, step: "01", title: "Check your data.", body: "See every column's type, blanks and odd values before you trust a single number. Fix them with named steps you can undo." },
-                { icon: BarChart3, step: "02", title: "Choose the right chart.", body: "Drag fields onto shelves. Arthur suggests a chart and says why, and labels every summary so “sum” never hides behind a bar." },
+                { icon: BarChart3, step: "02", title: "Choose the right chart.", body: "Drag fields onto shelves. Truefield suggests a chart and says why, and labels every summary so “sum” never hides behind a bar." },
                 { icon: ImageDown, step: "03", title: "Export for your slides.", body: "Download sharp PNG or SVG images at slide size, with an optional source and method note underneath." },
               ].map(({ icon: Icon, step, title, body }) => (
                 <div key={step} className="rounded-md bg-canvas p-6 shadow-3">
@@ -85,7 +85,7 @@ export default function Landing() {
               <p className="font-mono text-caption uppercase text-white/70">Made for assignments</p>
               <h2 className="mt-3 text-display-lg">Show your reasoning, not just a picture.</h2>
               <p className="mt-4 text-body-md text-white/75">
-                Assignment mode walks you through checking, cleaning, charting and explaining. Arthur describes what each chart encodes and what it can&rsquo;t show. It never writes your conclusions for you.
+                Assignment mode walks you through checking, cleaning, charting and explaining. Truefield describes what each chart encodes and what it can&rsquo;t show. It never writes your conclusions for you.
               </p>
             </div>
             <ul className="grid gap-3 self-center">
@@ -118,7 +118,7 @@ export default function Landing() {
               </div>
               <div className="rounded-md bg-canvas-soft p-6 shadow-hairline">
                 <BarChart3 className="size-5" />
-                <h3 className="mt-4 text-body-md font-medium">On Arthur&rsquo;s servers</h3>
+                <h3 className="mt-4 text-body-md font-medium">On Truefield&rsquo;s servers</h3>
                 <p className="mt-1 text-body-sm text-body">For files too large for a laptop. You see where the file goes, its size and how long it&rsquo;s kept before anything uploads.</p>
               </div>
             </div>

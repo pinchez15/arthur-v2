@@ -14,9 +14,9 @@ export function Mark({ className }: { className?: string }) {
 
 export function Wordmark({ href = "/", className }: { href?: string; className?: string }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-2 rounded-sm text-ink", className)} aria-label="Arthur home">
+    <Link href={href} className={cn("inline-flex items-center gap-2 rounded-sm text-ink", className)} aria-label="Truefield home">
       <Mark />
-      <span className="text-[17px] font-semibold tracking-[-0.4px]">Arthur</span>
+      <span className="text-[17px] font-semibold tracking-[-0.4px]">Truefield</span>
     </Link>
   );
 }

@@ -116,7 +116,7 @@ function ColumnCard({ datasetId, dist, p, rawType, issues }: { datasetId: string
       )}
       <div className="flex-1 px-4 py-3">
         {dist?.failed ? (
-          <p className="text-caption text-body">Arthur couldn&rsquo;t compute this column&rsquo;s distribution. The counts above are still correct.</p>
+          <p className="text-caption text-body">Truefield couldn&rsquo;t compute this column&rsquo;s distribution. The counts above are still correct.</p>
         ) : numeric ? (
           <>
             <Histogram bins={dist?.hist ?? null} lo={typeof p.min === "number" ? p.min : Number(p.min)} hi={typeof p.max === "number" ? p.max : Number(p.max)} name={p.name} />

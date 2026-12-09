@@ -5,7 +5,7 @@ export { applyStoryStyle, contrast, CONTEXT, grayRamp, MAX_DIRECT_LABELS } from 
 export { checkChart, checkStory, focusChoices, headlineKind, namesOnly, scoreOf, ENGINE_VERSION, FOCUSABLE, LIMITS, PENALTY, RULES } from "./check";
 export type { CheckResult, Finding, RuleId, Severity, Target, ChartCheckInput, StoryCheckInput, StoryPointInput, HeadlineKind } from "./check";
 
-/** The title Arthur generates for a chart when the author types none: what the headline rule compares against. */
+/** The title Truefield generates for a chart when the author types none: what the headline rule compares against. */
 export function defaultTitle(input: ChartInput): string | undefined {
   try {
     return compileChart({ ...input, worksheet: { ...input.worksheet, format: { ...input.worksheet.format, title: undefined } } }).labels.title;

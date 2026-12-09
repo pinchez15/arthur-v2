@@ -12,7 +12,7 @@ if (!file) {
   console.error("usage: run-1gb.mjs <file.csv> [baseURL]");
   process.exit(1);
 }
-const CANARY = "ARTHUR_CANARY_7f3e";
+const CANARY = "TRUEFIELD_CANARY_7f3e";
 const out = { file, bytes: statSync(file).size };
 const browser = await chromium.launch({ channel: "chrome" });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -52,7 +52,7 @@ out.longTasks = { count: long.length, maxMs: Math.round(Math.max(0, ...long)), o
 // Responsiveness probe: how long a click takes to paint while idle on the profile.
 const engine = (sql) => page.evaluate(async (q) => {
   const s = performance.now();
-  const r = await globalThis.__arthurEngine.query(q);
+  const r = await globalThis.__truefieldEngine.query(q);
   return { ms: Math.round(performance.now() - s), rows: r.rows.length, first: r.rows[0] };
 }, sql);
 const table = (await engine("SELECT table_name FROM duckdb_tables() WHERE starts_with(table_name, 'src_')")).first[0];

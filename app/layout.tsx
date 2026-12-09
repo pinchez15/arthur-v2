@@ -5,9 +5,9 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
-  title: { default: "Arthur", template: "%s · Arthur" },
+  title: { default: "Truefield", template: "%s · Truefield" },
   description: "Turn raw data into clear, explainable charts for your own slides and assignments.",
-  applicationName: "Arthur",
+  applicationName: "Truefield",
   icons: { icon: "/icon.svg" },
 };
 

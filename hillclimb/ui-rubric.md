@@ -1,6 +1,6 @@
-# Arthur UI/UX rubric
+# Truefield UI/UX rubric
 
-Every screen Arthur ships must score **at least 8/10 on every dimension below**. Codex judges from real screenshots of the running app plus the code. Design source: `docs/DESIGN.md`, an analytical, ink-on-near-white design language. PRD: `docs/PRD.md`.
+Every screen Truefield ships must score **at least 8/10 on every dimension below**. Codex judges from real screenshots of the running app plus the code. Design source: `docs/DESIGN.md`, an analytical, ink-on-near-white design language. PRD: `docs/PRD.md`.
 
 ## Scale
 
@@ -31,7 +31,7 @@ Any of these fails the screen, whatever the scores:
 - An upload control that sends data with no consent step showing destination, size and retention, or a screen that hides whether the project is local or server-backed.
 - Any sharing, invite, publish or dashboard UI (PRD §4, §7.6, §7.8).
 - The mesh gradient used as button, badge or panel chrome; a single heavy drop shadow; weight 700+ type.
-- Use of Vercel's name, logo, triangle mark or product copy. Arthur adapts the design language. It does not impersonate the brand.
+- Use of Vercel's name, logo, triangle mark or product copy. Truefield adapts the design language. It does not impersonate the brand.
 - A chart with no axis titles or no aggregation label, or a truncated bar axis.
 
 ## Acceptance

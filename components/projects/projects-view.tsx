@@ -96,14 +96,14 @@ export function ProjectsView() {
       toast(`Deleted \u201c${p.name}\u201d`);
       void refresh();
     } catch (e) {
-      setConfirm({ p, busy: false, error: `Arthur couldn\u2019t delete it: ${e instanceof Error ? e.message : String(e)}. Nothing was removed; try again.` });
+      setConfirm({ p, busy: false, error: `Truefield couldn\u2019t delete it: ${e instanceof Error ? e.message : String(e)}. Nothing was removed; try again.` });
     }
   };
 
   const importArchive = () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".arthur,.zip";
+    input.accept = ".truefield,.arthur,.zip";
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return;
@@ -113,7 +113,7 @@ export function ProjectsView() {
         toast.success("Project imported");
         router.push(`/p/${id}`);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "That file is not an Arthur project backup.");
+        toast.error(e instanceof Error ? e.message : "That file is not an Truefield project backup.");
       }
     };
     input.click();
@@ -225,7 +225,7 @@ export function ProjectsView() {
 
         {usage && usage.quota > 0 && (
           <p className="mt-8 font-mono text-caption text-body">
-            Browser storage: {formatBytes(usage.usage)} used of about {formatBytes(usage.quota)} available to Arthur on this device.
+            Browser storage: {formatBytes(usage.usage)} used of about {formatBytes(usage.quota)} available to Truefield on this device.
           </p>
         )}
       </main>
@@ -235,7 +235,7 @@ export function ProjectsView() {
             <DialogTitle>Delete &ldquo;{confirm?.p.name}&rdquo;?</DialogTitle>
             <DialogDescription>
               {confirm?.p.mode === "server"
-                ? "Its charts, story and cleaning steps are removed, and its files are deleted from Arthur\u2019s servers. This can\u2019t be undone."
+                ? "Its charts, story and cleaning steps are removed, and its files are deleted from Truefield\u2019s servers. This can\u2019t be undone."
                 : "Its data, charts, story and cleaning steps are removed from this browser. This can\u2019t be undone. Your original files on your computer aren\u2019t touched."}{" "}
               Export a backup first if you might need it again.
             </DialogDescription>

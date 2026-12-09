@@ -184,7 +184,7 @@ export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Meas
   const h = Number(m[2]);
   const f = FOOT(t);
   const nh = h + footerHeight(lines, t);
-  const foot = `<g class="arthur-footer"><rect x="${f.pad}" y="${h + f.pad / 2 - 1}" width="${w - f.pad * 2}" height="${t}" fill="#e5e5e5"/>${lines
+  const foot = `<g class="truefield-footer"><rect x="${f.pad}" y="${h + f.pad / 2 - 1}" width="${w - f.pad * 2}" height="${t}" fill="#e5e5e5"/>${lines
     .map((l, i) => {
       // A viewer without Geist may set the text wider; pin long lines to their measured width so
       // they can't run past the edge in any renderer.
@@ -208,10 +208,10 @@ export function withFooterSvg(svg: string, lines: string[], t = 1, measure: Meas
 export function assertWellFormedSvg(svg: string): string {
   const closes = svg.match(/<\/svg>/g)?.length ?? 0;
   const opens = svg.match(/<svg[\s>]/g)?.length ?? 0;
-  if (!opens || opens !== closes || !/<\/svg>\s*$/.test(svg)) throw new Error("Arthur made a malformed SVG, so it wasn't saved. Try PNG, or remove unusual characters from the source note.");
+  if (!opens || opens !== closes || !/<\/svg>\s*$/.test(svg)) throw new Error("Truefield made a malformed SVG, so it wasn't saved. Try PNG, or remove unusual characters from the source note.");
   if (typeof DOMParser !== "undefined") {
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-    if (doc.getElementsByTagName("parsererror").length) throw new Error("Arthur made a malformed SVG, so it wasn't saved. Try PNG, or remove unusual characters from the source note.");
+    if (doc.getElementsByTagName("parsererror").length) throw new Error("Truefield made a malformed SVG, so it wasn't saved. Try PNG, or remove unusual characters from the source note.");
   }
   return svg;
 }

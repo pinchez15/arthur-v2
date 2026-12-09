@@ -19,7 +19,7 @@ test("a signed-in user uploads to a server project, sees the rows, deletes it an
   const empty = page.getByRole("button", { name: /new project|start a project|create a project/i }).first();
   await empty.click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill(name);
-  await page.getByRole("radio", { name: /On Arthur.s servers/ }).click();
+  await page.getByRole("radio", { name: /On Truefield.s servers/ }).click();
   await page.getByRole("button", { name: "Create project" }).click();
   await page.waitForURL(/\/p\//);
 

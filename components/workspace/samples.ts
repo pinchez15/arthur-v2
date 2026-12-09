@@ -18,7 +18,7 @@ export const SAMPLES = {
     title: "Course survey (messy)",
     blurb: "A deliberately messy class survey: stray spaces, inconsistent majors, duplicate submissions, currency text and day-first dates.",
     rows: 252,
-    license: "Synthetic, generated for Arthur",
+    license: "Synthetic, generated for Truefield",
     nullValues: ["N/A", "-"],
   },
   majors: {
@@ -27,7 +27,7 @@ export const SAMPLES = {
     title: "Majors lookup",
     blurb: "A small lookup table (major → school, department) for practising joins with the course survey.",
     rows: 7,
-    license: "Synthetic, generated for Arthur",
+    license: "Synthetic, generated for Truefield",
     nullValues: [],
   },
 } as const;

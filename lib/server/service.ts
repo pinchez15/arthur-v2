@@ -31,7 +31,7 @@ export const PROJECT_ID = /^prj_[a-z0-9]{6,32}$/;
 
 export async function createProject(uid: string, manifest: unknown): Promise<{ id: string }> {
   const p = Project.parse(manifest);
-  // The id becomes part of storage keys: only Arthur's own id shape is accepted.
+  // The id becomes part of storage keys: only Truefield's own id shape is accepted.
   if (!PROJECT_ID.test(p.id)) throw new ApiError(400, "Invalid project id.");
   if (p.mode !== "server") throw new ApiError(400, "Only server projects are stored here.");
   if (p.sources.length) throw new ApiError(400, "A new server project starts empty; upload files after creating it.");

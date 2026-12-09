@@ -40,7 +40,7 @@ export interface EngineJob {
   inputs: string[];
   /** Extensions to load before lockdown. */
   load?: string[];
-  /** Trusted SQL compiled by Arthur (views over the inputs). Runs before lockdown. */
+  /** Trusted SQL compiled by Truefield (views over the inputs). Runs before lockdown. */
   prelude?: string[];
   sql: string;
   untrusted: boolean;
@@ -53,7 +53,7 @@ export type EngineResult =
   | { ok: false; kind: "refused" | "error" | "timeout" | "too_large"; reason: string };
 
 /** Where the vendored native extensions live (installed at build time; jobs never download). */
-export const extensionDir = () => path.resolve(/*turbopackIgnore: true*/ process.env.ARTHUR_DUCKDB_EXT ?? path.join(process.cwd(), "vendor/duckdb-ext"));
+export const extensionDir = () => path.resolve(/*turbopackIgnore: true*/ process.env.TRUEFIELD_DUCKDB_EXT ?? path.join(process.cwd(), "vendor/duckdb-ext"));
 
 const lit = (s: string) => `'${s.replaceAll("'", "''")}'`;
 const strip = (sql: string) => sql.trim().replace(/;+\s*$/, "");
@@ -103,7 +103,7 @@ export async function runEngineJob(job: EngineJob): Promise<EngineResult> {
     await conn.run("SET lock_configuration = true");
 
     if (job.mode === "ingest") {
-      // Trusted import SQL compiled by Arthur; the file it parses is the untrusted part.
+      // Trusted import SQL compiled by Truefield; the file it parses is the untrusted part.
       const out = path.join(work, "derived.parquet");
       await conn.run(`COPY (${strip(job.sql)}) TO ${lit(out)} (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 122880)`);
       const desc = await conn.runAndReadAll(`SELECT * EXCLUDE (__rid) FROM read_parquet(${lit(out)}) LIMIT 0`);

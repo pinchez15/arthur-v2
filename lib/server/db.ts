@@ -1,5 +1,5 @@
 // Server-only database access. All user requests run as role `arthur_app` (D22) with the user's
-// claims set, so Postgres RLS applies to Arthur's own server code, not just to direct clients.
+// claims set, so Postgres RLS applies to Truefield's own server code, not just to direct clients.
 import postgres from "postgres";
 
 type Sql = postgres.Sql;

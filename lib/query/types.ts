@@ -1,6 +1,6 @@
 import type { Column, ColumnType } from "@/lib/model/schema";
 
-/** Map a DuckDB type string to Arthur's coarse column type. */
+/** Map a DuckDB type string to Truefield's coarse column type. */
 export function toColumnType(raw: string): ColumnType {
   const t = raw.toUpperCase();
   if (t === "VARCHAR" || t.startsWith("VARCHAR") || t === "UUID" || t === "ENUM" || t.startsWith("ENUM")) return "VARCHAR";
@@ -42,7 +42,7 @@ export const TYPE_LABEL: Record<ColumnType, string> = {
   OTHER: "other",
 };
 
-/** DuckDB type used when casting to an Arthur column type. */
+/** DuckDB type used when casting to an Truefield column type. */
 export const SQL_TYPE: Record<ColumnType, string> = {
   VARCHAR: "VARCHAR",
   BIGINT: "BIGINT",

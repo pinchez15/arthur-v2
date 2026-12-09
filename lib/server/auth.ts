@@ -1,5 +1,5 @@
 // Who is making this request. Production: Clerk (session JWT verified by Clerk's middleware).
-// Development without Clerk keys: a signed dev cookie, enabled only when ARTHUR_DEV_AUTH=1 and not in production.
+// Development without Clerk keys: a signed dev cookie, enabled only when TRUEFIELD_DEV_AUTH=1 and not in production.
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -9,12 +9,12 @@ export interface User {
 }
 
 export const authProvider = (): "clerk" | "dev" | null =>
-  process.env.CLERK_SECRET_KEY ? "clerk" : process.env.ARTHUR_DEV_AUTH === "1" && process.env.NODE_ENV !== "production" ? "dev" : null;
+  process.env.CLERK_SECRET_KEY ? "clerk" : process.env.TRUEFIELD_DEV_AUTH === "1" && process.env.NODE_ENV !== "production" ? "dev" : null;
 
 export const serverEnabled = () => !!process.env.DATABASE_URL && authProvider() !== null;
 
-const DEV_COOKIE = "arthur_dev_session";
-const devSecret = () => process.env.ARTHUR_DEV_SECRET ?? "arthur-dev-only-secret";
+const DEV_COOKIE = "truefield_dev_session";
+const devSecret = () => process.env.TRUEFIELD_DEV_SECRET ?? "truefield-dev-only-secret";
 const sign = (v: string) => createHmac("sha256", devSecret()).update(v).digest("base64url");
 
 export function devCookieValue(userId: string, name: string) {

@@ -44,14 +44,14 @@ export function NewProjectDialog({
       await onCreate({ name: name.trim() || "Untitled project", mode, assignment });
       setName("");
     } catch (err) {
-      setError(`Arthur couldn\u2019t create the project: ${err instanceof Error ? err.message : String(err)}. Your choices are kept; try again.`);
+      setError(`Truefield couldn\u2019t create the project: ${err instanceof Error ? err.message : String(err)}. Your choices are kept; try again.`);
     } finally {
       setSaving(false);
     }
   };
   const options = [
     { id: "local" as const, icon: Laptop, title: "On this device", body: "Runs in your browser. Nothing is uploaded and no account is needed. Best for files up to about 1 GB.", tag: "Recommended" },
-    { id: "server" as const, icon: Cloud, title: "On Arthur's servers", body: "For larger files. Needs a personal account; you'll confirm before any file uploads.", tag: serverAvailable ? undefined : serverReason?.toLowerCase().includes("sign in") ? "Sign in required" : "Unavailable" },
+    { id: "server" as const, icon: Cloud, title: "On Truefield's servers", body: "For larger files. Needs a personal account; you'll confirm before any file uploads.", tag: serverAvailable ? undefined : serverReason?.toLowerCase().includes("sign in") ? "Sign in required" : "Unavailable" },
   ];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

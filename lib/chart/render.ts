@@ -15,8 +15,8 @@ import { labelsAngled } from "@/lib/story/values";
 
 const refusingLoader = {
   ...vega.loader(),
-  load: () => Promise.reject(new Error("Arthur charts never load external data")),
-  sanitize: () => Promise.reject(new Error("Arthur charts never load external data")),
+  load: () => Promise.reject(new Error("Truefield charts never load external data")),
+  sanitize: () => Promise.reject(new Error("Truefield charts never load external data")),
   http: () => Promise.reject(new Error("blocked")),
   file: () => Promise.reject(new Error("blocked")),
 } as unknown as vega.Loader;
