@@ -502,8 +502,10 @@ function vlSort(sort: Worksheet["format"]["sort"]): unknown {
   }
 }
 
+// UTC units: the engine runs in UTC and buildSpec hands Vega UTC instants, so a month is the same
+// month on every viewer's clock (local units drew January as December west of UTC).
 function vlTimeUnit(u: FieldRef["timeUnit"]): string | undefined {
-  return u === "none" ? "yearmonthdate" : u === "year" ? "year" : u === "quarter" ? "yearquarter" : u === "month" ? "yearmonth" : u === "week" ? "yearweek" : "yearmonthdate";
+  return u === "none" ? "utcyearmonthdate" : u === "year" ? "utcyear" : u === "quarter" ? "utcyearquarter" : u === "month" ? "utcyearmonth" : u === "week" ? "utcyearweek" : "utcyearmonthdate";
 }
 
 export function d3Format(f: Worksheet["format"]["numberFormat"]): string | undefined {

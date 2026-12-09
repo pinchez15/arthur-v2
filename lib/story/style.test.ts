@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as vega from "vega";
 import { compile } from "vega-lite";
 import { compileChart } from "@/lib/query/chart";
-import { buildSpec } from "@/lib/chart/render";
+import { buildSpec, utcInstants } from "@/lib/chart/render";
 import { CHART, COLOR } from "@/lib/design/tokens";
 import { Project, type Worksheet } from "@/lib/model/schema";
 import { fingerprint } from "@/lib/chart/export";
@@ -42,7 +42,10 @@ describe("story style on", () => {
       const values = structuredClone(c.values);
       const b = await built(ws({ ...c.w, format: { ...c.w.format, story: true, focus: ["Zanzibarite", "Dream"] } }), values);
       expect(values).toEqual(c.values);
-      expect(b.values).toEqual(c.values);
+      // The only change to the drawn data is dates as UTC instants (lib/chart/render utcInstants).
+      const expected = structuredClone(c.values);
+      utcInstants(b.spec, expected);
+      expect(b.values).toEqual(expected);
       const vg = compile(b.spec as never).spec;
       expect(() => vega.parse(vg, undefined, { ast: true })).not.toThrow();
       expect(JSON.stringify(vg)).not.toMatch(/"url"/);

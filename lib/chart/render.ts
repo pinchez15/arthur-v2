@@ -27,6 +27,41 @@ export interface Built {
   unmatched: string[];
 }
 
+/**
+ * The engine prints dates and timestamps as UTC wall time ("2026-01-01", "2026-01-01 03:04:05").
+ * JavaScript reads the first as UTC and the second as local time, so each temporal field becomes an
+ * exact UTC instant here; the spec's UTC time units then show that same date on every clock.
+ */
+export function utcInstants(spec: Record<string, unknown>, rows: Record<string, unknown>[]): void {
+  const fields = new Set<string>();
+  const visit = (s: Record<string, unknown>) => {
+    for (const e of Object.values((s.encoding as Record<string, { type?: string; field?: string }> | undefined) ?? {})) if (e?.type === "temporal" && e.field) fields.add(e.field);
+    for (const l of (s.layer as Record<string, unknown>[] | undefined) ?? []) visit(l);
+  };
+  visit(spec);
+  if (!fields.size) return;
+  for (const r of rows) for (const f of fields) r[f] = toUtcMs(r[f]);
+}
+
+export function toUtcMs(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  const m = /^(\d{4,})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/.exec(v.trim());
+  if (!m) return v;
+  const [, y, mo, d, h = "0", mi = "0", sec = "0", frac = "", zone] = m;
+  let ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec), frac ? Math.round(Number(frac) * 1000) : 0);
+  if (zone && zone !== "Z") {
+    const z = /([+-])(\d{2}):?(\d{2})?/.exec(zone)!;
+    ms -= (z[1] === "-" ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3] ?? 0)) * 60_000;
+  }
+  // Years before 100 need setUTCFullYear; Date.UTC maps 0-99 onto 1900-1999.
+  if (Number(y) < 100) {
+    const dt = new Date(ms);
+    dt.setUTCFullYear(Number(y));
+    ms = dt.getTime();
+  }
+  return ms;
+}
+
 /** Final Vega-Lite spec + data for a compiled worksheet. */
 export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<string, unknown>[], opts: { width?: number; height?: number; forExport?: boolean; textScale?: number; transparent?: boolean } = {}): Promise<Built> {
   const spec: Record<string, unknown> = structuredClone(q.spec);
@@ -34,6 +69,7 @@ export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<stri
   // Vega tags every row it renders with a Symbol key. Rows can belong to the project (a story point's
   // pinned values), which must stay plain data to save, so Vega gets its own copies.
   let data = values.map((v) => ({ ...v }));
+  utcInstants(spec, data);
   let unmatched: string[] = [];
   if (w.chart === "map") {
     const geo = w.geo ?? "us_states";
