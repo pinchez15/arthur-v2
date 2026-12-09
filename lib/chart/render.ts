@@ -99,6 +99,7 @@ export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<stri
   if (opts.width) spec.width = opts.width;
   if (opts.height) spec.height = opts.height;
   if (opts.forExport) spec.autosize = { type: "fit", contains: "padding" };
+  if (opts.forExport && opts.height) spaceTicks(spec, opts.height, opts.textScale ?? 1);
   spec.config = vegaConfig({ palette: w.format.palette, forExport: opts.forExport, textScale: opts.textScale, transparent: opts.transparent });
   if (w.format.color && (w.chart === "bar" || w.chart === "line" || w.chart === "area" || w.chart === "histogram" || w.chart === "scatter")) {
     const c = spec.config as Record<string, Record<string, unknown>>;
@@ -110,6 +111,19 @@ export async function buildSpec(q: ChartQuery, w: Worksheet, values: Record<stri
   // Story style is the last step and only rewrites presentation; with it off the spec is unchanged (PRD §7.9).
   if (w.format.story === true) return { spec: applyStoryStyle(spec, w, data), values: data, unmatched };
   return { spec, values: data, unmatched };
+}
+
+/** Exports are drawn large: left to Vega, a slide-height axis gets a label every ~40 px (28 at 1600×900).
+ *  Aim for one label per ~60 px of text-scaled space instead, so the axis reads as a scale, not a ruler. */
+function spaceTicks(spec: Record<string, unknown>, height: number, t: number) {
+  const count = Math.max(3, Math.round(height / (60 * t)));
+  const visit = (enc: Record<string, Record<string, unknown>> | undefined) => {
+    const y = enc?.y;
+    if (!y || y.type !== "quantitative") return;
+    y.axis = { tickCount: count, ...((y.axis as object) ?? {}) };
+  };
+  visit(spec.encoding as never);
+  for (const l of (spec.layer as Record<string, unknown>[] | undefined) ?? []) visit(l.encoding as never);
 }
 
 /** Horizontal category labels when they fit; angled only when there are many or long ones. */

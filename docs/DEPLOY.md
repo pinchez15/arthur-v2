@@ -65,8 +65,19 @@ The server e2e tests sign in as a Clerk test user from `.env.e2e.local` (`E2E_CL
 - **Ingest scratch.** An import writes its Parquet copy to the function's `/tmp` before storing it, so the processed copy must fit there. CSVs compress several-fold, so this is rarely the binding limit below the 2 GB file cap. A file that doesn't fit fails with a clear message and nothing is kept.
 - **Isolation.** It comes from the engine itself, not the OS (D31).
 
+## Agent connector (MCP)
+
+The MCP server is `app/mcp/route.ts` (D33); users add `https://truefield.io/mcp` in their AI app, as `/connect` explains. It needs these Clerk settings, on the dev instance now and again on the production instance:
+
+1. **Configure → OAuth applications → Settings:** turn on **Dynamic client registration** (Claude, ChatGPT and Gemini register themselves) and the **aud claim**; set the default scopes to `profile email`.
+2. Optionally add Google and Microsoft sign-in, so people can sign in with the account they already use.
+3. If the URL ever changes, set `TRUEFIELD_MCP_URL` on Vercel: tokens are checked against it.
+
+Check it: `/.well-known/oauth-protected-resource/mcp` names the Clerk issuer, and `/.well-known/oauth-authorization-server` shows a `registration_endpoint`. Then add the connector in Claude (Settings → Connectors → Add custom connector) and ask it to chart a CSV.
+
 ## Moving to production keys
 
 1. Claim the Clerk instance, create a production instance on Truefield's domain, and replace the two Clerk keys.
 2. Add the domain to the Vercel project.
-3. Redeploy.
+3. Repeat the agent connector's Clerk settings on the production instance.
+4. Redeploy.

@@ -17,6 +17,9 @@ export default function Landing() {
             <Link href="#privacy" className="hidden rounded-full px-3 py-2 text-body-sm text-body hover:text-ink sm:inline-flex">
               Privacy
             </Link>
+            <Link href="/connect" className="hidden rounded-full px-3 py-2 text-body-sm text-body hover:text-ink sm:inline-flex">
+              Use it in your AI
+            </Link>
             <Button asChild variant="secondary" size="sm">
               <Link href="/projects">Open Truefield</Link>
             </Button>

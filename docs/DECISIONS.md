@@ -265,3 +265,13 @@ Nate: "The name Arthur does not work. We cannot use it, so we're going to switch
 - Renamed: every user-visible string, the project backup format (`.truefield`, format `truefield-project`), environment variables (`TRUEFIELD_*`), the service worker cache (`truefield-v4`), the account flag, the dev session cookie and the package name.
 - Kept, because they name stored data that no user sees: the browser database `arthur`, OPFS files `arthur_<project>`, the Supabase project and bucket `arthur`, the Postgres role `arthur_app`, and the Vercel project `arthur`. Renaming them would orphan existing projects for no visible gain.
 - `.arthur` backups made before the rename still import.
+
+## D33. Agent access ships before the blind test (2026-12-09)
+
+Nate wants Truefield usable from Claude, ChatGPT, Gemini and other agents now, so users can test it; this moves PRD §7.10 ahead of the blind test in the §11 build order.
+
+- One remote MCP server at `https://truefield.io/mcp` (Streamable HTTP, `mcp-handler`). Users sign in with their Truefield account through Clerk OAuth; the host app (Claude, ChatGPT) never shares its own account with Truefield.
+- Tools: `render_chart` (data in, story-styled chart and story check out), `check_story` (brief plus headlines), `story_method` (the rules). A `make_a_chart` prompt and the server instructions tell the agent to ask for the audience, the action, the main point and the focus before drawing, and to write the headline from the user's own point (§1, §8: the engine never writes the point).
+- The chart comes back as a PNG for every host, and as an MCP Apps view (score, findings, PNG and SVG downloads) in hosts that support it. The view is one self-contained page with no network access.
+- Rendering runs the same `compileChart` → engine → `buildSpec` path as the website, on the server's locked-down DuckDB (D31), rasterized with Geist. Data sent by an agent is processed in a temporary folder and not kept.
+- Team brand kits (an accent color and a footer applied to every member's charts) are the next step: Clerk Organizations plus a `brand_kits` table. The render path already takes a kit. Billing and usage caps come with plans (§7.12).
